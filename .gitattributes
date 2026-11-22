@@ -1,0 +1,11 @@
+# Line endings: stored as LF in the repository, checked out per platform (CRLF on Windows).
+* text=auto
+
+# The reference files are compared byte for byte (Tests\GoldenTests.cs): never convert them.
+Tests/Golden/** -text
+
+# Word template and binaries: never touched.
+*.docx binary
+*.ico binary
+*.png binary
+*.ttf binary

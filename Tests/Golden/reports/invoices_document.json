@@ -1,0 +1,41 @@
+{
+  "format": 2,
+  "code": "example_invoices_document",
+  "version": 1,
+  "name_ar": "فواتير البيع - مستند لكل فاتورة (مثال)",
+  "name_en": "Sales invoices - a page each (example)",
+  "description_ar": "مثال صفحة «سجل»: كل فاتورة بيع في الفترة على صفحتها: الزبون، الأسطر، المجاميع، الملاحظة",
+  "description_en": "Record page example: each sales invoice of the period on a page of its own - customer, lines, totals, note",
+  "category": 78,
+  "landscape": false,
+  "criteria": { "period": true, "ranges": [ "customers" ] },
+  "columns": [],
+  "layout": {
+    "kind": "record",
+    "record_key": "bill_id",
+    "page_per_record": true,
+    "title_key": "doc_title",
+    "fields_columns": 3,
+    "fields": [
+      { "key": "bill_no", "label_ar": "رقم الفاتورة", "label_en": "Invoice no." },
+      { "key": "bill_date", "label_ar": "التاريخ", "label_en": "Date", "format": "date" },
+      { "key": "customer_no", "label_ar": "رقم الزبون", "label_en": "Customer no." },
+      { "key": "customer_name", "label_ar": "الزبون", "label_en": "Customer", "span": 3 }
+    ],
+    "lines": [
+      { "key": "item_name", "header_ar": "الصنف", "header_en": "Item", "relative": 3, "align": "start" },
+      { "key": "quantity", "header_ar": "الكمية", "header_en": "Qty", "width": 60, "format": "N2" },
+      { "key": "price", "header_ar": "السعر", "header_en": "Price", "width": 70, "format": "N2" },
+      { "key": "line_total", "header_ar": "المجموع", "header_en": "Total", "width": 80, "format": "N2", "sum": true }
+    ],
+    "totals": [
+      { "key": "line_total", "label_ar": "مجموع الأسطر", "label_en": "Lines total", "format": "N2", "aggregate": "sum" },
+      { "key": "bill_discount", "label_ar": "الخصم", "label_en": "Discount", "format": "N2", "aggregate": "first" },
+      { "key": "paid", "label_ar": "المدفوع", "label_en": "Paid", "format": "N2", "aggregate": "first" },
+      { "key": "remain", "label_ar": "المتبقي", "label_en": "Remaining", "format": "N2", "aggregate": "first" }
+    ],
+    "note_key": "note",
+    "grand_totals": false
+  },
+  "procedure_file": "invoices_document.sql"
+}

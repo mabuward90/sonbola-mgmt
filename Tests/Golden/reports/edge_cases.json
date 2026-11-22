@@ -1,0 +1,25 @@
+{
+  "code": "golden_edge_cases",
+  "version": 3,
+  "name_ar": "حالات حدّية <اختبار> & 'اقتباس' \"مزدوج\" \\ مائل",
+  "name_en": "",
+  "category": 82,
+  "landscape": true,
+  "empty_list": [],
+  "nothing": null,
+  "ratio": 1.5,
+  "whole": 2.0,
+  "big": 12345678901,
+  "negative": -7,
+  "criteria": { "period": true, "ranges": [ "customers" ], "more": [] },
+  "layout": {
+    "kind": " Record ",
+    "record_key": "bill_id",
+    "page_per_record": false,
+    "fields": [ { "key": "customer_name", "label_ar": "الزبون", "span": 2, "format": null } ],
+    "lines": [ { "key": "item", "header_ar": "الصنف\tمع\nأسطر", "width": 120 } ],
+    "totals": [ { "key": "total", "label_ar": "المجموع", "aggregate": "SUM" }, { "key": "paid", "aggregate": "first" } ]
+  },
+  "columns": [ { "key": "x", "header_ar": "س", "deep": { "a": { "b": { "c": [ 1, "٢", true, false, null ] } } } } ],
+  "procedure": "-- تعليق <a> & 'b'\r\n/* block */\r\nCREATE OR ALTER PROCEDURE [dbo].[custom_rpt_golden_edge_cases] @group_id INT, @date_from DATE = NULL\r\nAS\r\nSELECT N'<&>''' AS x WHERE @group_id = @group_id;\r\n"
+}

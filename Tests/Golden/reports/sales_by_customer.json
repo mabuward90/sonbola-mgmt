@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "code": "example_sales_by_customer",
+  "version": 1,
+  "name_ar": "مبيعات كل زبون (مثال)",
+  "name_en": "Sales per customer (example)",
+  "description_ar": "مثال تقرير خاص: عدد فواتير البيع ومجموعها والمدفوع والمتبقي لكل زبون في الفترة",
+  "description_en": "Example company report: each customer's sales invoices, their total, paid and remaining, in the period",
+  "category": 78,
+  "landscape": false,
+  "criteria": { "period": true, "ranges": [ "customers" ], "more": [ "departments" ] },
+  "columns": [
+    { "key": "customer_no", "header_ar": "رقم الزبون", "header_en": "No.", "width": 55, "align": "center" },
+    { "key": "customer_name", "header_ar": "الزبون", "header_en": "Customer", "relative": 2, "align": "start" },
+    { "key": "invoices", "header_ar": "عدد الفواتير", "header_en": "Invoices", "width": 60, "format": "N0", "sum": true },
+    { "key": "total", "header_ar": "المجموع", "header_en": "Total", "width": 80, "format": "N2", "sum": true },
+    { "key": "paid", "header_ar": "المدفوع", "header_en": "Paid", "width": 80, "format": "N2", "sum": true },
+    { "key": "remain", "header_ar": "المتبقي", "header_en": "Remaining", "width": 80, "format": "N2", "sum": true }
+  ],
+  "procedure_file": "sales_by_customer.sql"
+}

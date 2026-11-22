@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- مركز إدارة سنبلة 2.0 (2026-11-18, README.md): licences, the daily supervisor code, the password reset,
+       signing custom reports and database updates, price quotes and the keys. THE REFERENCE for every one of these (owner,
+       2026-11-18): the PowerShell scripts that did them were deleted; a change starts here, then goes into the desktop's
+       reader. Independent of Sonbola Desktop's code: its own repository (github.com/mabuward90/sonbola-mgmt, moved out of
+       digital_gate's tools\LicenceIssuer + tools\price-quote on 2026-11-22), with its own copy of the Cairo faces (Fonts\).
+       NOT part of the installer. .NET Framework
+       4.8, x86 like the desktop. The output folder runs on any PC as it is: the exe, its .config, Newtonsoft.Json.dll and
+       price-quote\ (the quote generator and its template; quotes also need Python). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>x86</PlatformTarget>
+    <AssemblyName>SonbolaAdminCenter</AssemblyName>
+    <RootNamespace>LicenceIssuer</RootNamespace>
+    <Product>مركز إدارة سنبلة</Product>
+    <AssemblyTitle>مركز إدارة سنبلة</AssemblyTitle>
+    <Company>Sonbola</Company>
+    <Version>2.0.0</Version>
+    <ApplicationIcon>Assets\sonbola-support.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
+    <NoWarn>$(NoWarn);CA1416;MSB3270</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Cairo faces (a copy of Sonbola Desktop's Project 1\fonts, SIL Open Font License, Fonts\Cairo-OFL.txt), under
+         fixed names: Theme writes them to %TEMP% and registers them for GDI and GDI+ (Cairo is not installed on the owner's PC) -->
+    <EmbeddedResource Include="Fonts\Cairo-Regular.ttf" LogicalName="LicenceIssuer.Fonts.Cairo-Regular.ttf" />
+    <EmbeddedResource Include="Fonts\Cairo-SemiBold.ttf" LogicalName="LicenceIssuer.Fonts.Cairo-SemiBold.ttf" />
+    <EmbeddedResource Include="Fonts\Cairo-Bold.ttf" LogicalName="LicenceIssuer.Fonts.Cairo-Bold.ttf" />
+    <!-- the phone page of the supervisor and unlock codes (it was support-code.ps1 -PhonePage) -->
+    <EmbeddedResource Include="PhonePage.html" LogicalName="LicenceIssuer.PhonePage.html" />
+    <!-- the quote generator travels with the program (price-quote\ beside the exe), so a colleague's PC needs no copy of
+         the repository; the contract generator (2026-11-22) and the design helpers it shares with the quote generator too -->
+    <None Update="price-quote\build-quote.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="price-quote\template.docx" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="price-quote\build-contract.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="price-quote\sonbola_doc.py" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="Tests\**" />
+    <None Remove="Tests\**" />
+  </ItemGroup>
+
+</Project>
