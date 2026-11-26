@@ -27,9 +27,12 @@ namespace LicenceIssuer
             new Known { File = "support-secret.txt", Title = "سر كود المشرف", Purpose = "يحسب كود superadmin اليومي وكود فك كلمة المرور.", Section = "support-code", Critical = true },
             new Known { File = "custom-reports-private.xml", Title = "مفتاح التقارير الخاصة", Purpose = "يوقّع حزم التقارير الخاصة (.sonrpt).", Section = "reports", ProgramPublicKey = ProgramKeys.CustomReports, Critical = true },
             new Known { File = "dbpatch-private.xml", Title = "مفتاح تحديثات قاعدة البيانات", Purpose = "يوقّع تحديثات قاعدة البيانات التي تُرفع على موقع الإدارة.", Section = "dbpatch", ProgramPublicKey = ProgramKeys.DbPatch, Critical = true },
+            // the release signature (2026-11-27): the SYSTEM updater and the update window install only a setup signed with it
+            new Known { File = "update-signing-private.xml", Title = "مفتاح توقيع الإصدارات", Purpose = "يوقّع كل إصدار من البرنامج (ملفَي المثبّت). بدونه لا يُبنى إصدار، ولا تثبّت نسخ الزبائن تحديثاً.", Section = "release", ProgramPublicKey = ProgramKeys.Update, Critical = true },
             new Known { File = "licence-public.xml", Title = "المفتاح العام للتراخيص", Purpose = "النصف العام فقط (موجود داخل البرنامج أيضاً)." },
             new Known { File = "custom-reports-public.xml", Title = "المفتاح العام للتقارير", Purpose = "النصف العام فقط (موجود داخل البرنامج أيضاً)." },
             new Known { File = "dbpatch-public.xml", Title = "المفتاح العام للتحديثات", Purpose = "النصف العام فقط (موجود داخل البرنامج أيضاً)." },
+            new Known { File = "update-signing-public.xml", Title = "المفتاح العام لتوقيع الإصدارات", Purpose = "النصف العام فقط (في البرنامج والمركز وموقع الإدارة)." },
             new Known { File = "sonbola-api-key.txt", Title = "مفتاح API لموقع سنبلة", Purpose = "يُبنى داخل البرنامج للاتصال بـ sonbolasoft.com (التحديثات وتقارير الأخطاء)." },
             new Known { File = "openai.txt", Title = "مفتاح OpenAI", Purpose = "لخدمات سنبلة AI." },
             new Known { File = "google-drive-oauth.json", Title = "بيانات Google Drive", Purpose = "للنسخ الاحتياطي إلى Google Drive." },
@@ -52,6 +55,7 @@ namespace LicenceIssuer
                 case "licence-private.xml": return @"• PublicKeyXml في Project 1\system_code\Licence.cs" + "\n" + @"• ProgramKeys.Licence في sonbola-mgmt\ProgramKeys.cs";
                 case "dbpatch-private.xml": return @"• PublicKeyXml في Project 1\system_code\DbPatches.cs" + "\n" + "• 'db_patch_public_key' في config.php لموقع الإدارة" + "\n" + @"• ProgramKeys.DbPatch في sonbola-mgmt\ProgramKeys.cs";
                 case "custom-reports-private.xml": return @"• PublicKeyXml في Project 1\DB\CustomReports.cs" + "\n" + @"• ProgramKeys.CustomReports في sonbola-mgmt\ProgramKeys.cs";
+                case "update-signing-private.xml": return @"• PublicKeyXml في Project 1\system_code\AutoUpdate\UpdateSignature.cs" + "\n" + @"• ProgramKeys.Update في sonbola-mgmt\ProgramKeys.cs" + "\n" + "• RELEASE_PUBLIC_KEY في _core.php لموقع الإدارة (أو release_public_key في config.php)";
                 default: return "";
             }
         }

@@ -74,6 +74,7 @@ namespace LicenceIssuer
             Register("reset", "فك كلمة المرور", null, () => new ResetPage());
             Register("reports", "التقارير الخاصة", "التوقيع والنشر", () => new CustomReportsPage());
             Register("dbpatch", "تحديثات قاعدة البيانات", null, () => new DbPatchPage());
+            Register("release", "توقيع إصدار البرنامج", null, () => new ReleasePage());
             Register("quotes", "عروض الأسعار", "المبيعات", () => new QuotesPage());
             Register("contracts", "العقود", null, () => new ContractsPage());
             Register("keys", "المفاتيح", "النظام", () => new KeysPage());
@@ -142,6 +143,7 @@ namespace LicenceIssuer
             nav.SetBadge("reset", secret ? null : "يحتاج السر");
             nav.SetBadge("reports", Keys.Present(Keys.CustomReportsPrivate) ? null : "يحتاج المفتاح");
             nav.SetBadge("dbpatch", Keys.Present(Keys.DbPatchPrivate) ? null : "يحتاج المفتاح");
+            nav.SetBadge("release", Keys.Present(Keys.UpdateSigningPrivate) ? null : "يحتاج المفتاح");
         }
 
         // ------------------------------------------------------------------ messages

@@ -70,6 +70,7 @@ namespace LicenceIssuer
             try
             {
                 if (!File.Exists(KeyPath)) why = KeyTitle + " غير موجود في مجلد المفاتيح: " + KeyPath;
+                else if (string.IsNullOrEmpty(KeyProgramPublic)) why = KeyTitle + ": نصفه العام غير مسجّل في المركز بعد (ProgramKeys). ضعه في البرنامج والمركز وموقع الإدارة، وابنِ المركز من جديد.";
                 else if (!LicenceCore.MatchesPublic(LicenceCore.ReadKey(KeyPath), KeyProgramPublic)) why = KeyTitle + " لا يطابق المفتاح العام الذي يحمله برنامج سنبلة: سيرفض البرنامج ما يُوقّع به.";
             }
             catch (Exception ex) { why = "تعذّرت قراءة " + KeyTitle + ": " + ex.Message; }
@@ -233,6 +234,89 @@ namespace LicenceIssuer
                 Shell.Toast("وُقّع التحديث.");
             }
             catch (Exception ex) { ShowResult(false, "", null, ex.Message); Shell.Warn("تعذّر التوقيع: " + ex.Message); }
+        }
+    }
+
+    /// <summary>
+    /// «توقيع إصدار البرنامج» (2026-11-27, the 1.7.7 audit's first item): a setup (Sonbola-Update-*.exe / Sonbola-Setup-*.exe) signed
+    /// with update-signing-private.xml into a .sig beside it (ReleaseSigner). The signature goes beside the fingerprint on the admin
+    /// site's release page; the program installs nothing without it. installer\build-installer.ps1 does the same through the command
+    /// line (--sign-release) - this page is for a setup signed by hand, or to see a signature again.
+    /// </summary>
+    sealed class ReleasePage : SigningPage
+    {
+        public override string Title { get { return "توقيع إصدار البرنامج"; } }
+        public override string Subtitle { get { return "ملف المثبّت (.exe) ← توقيع RSA يُلصق مع البصمة في صفحة الإصدار على موقع الإدارة. منذ 1.7.8 لا تثبّت نسخ الزبائن إصداراً بلا توقيع صحيح."; } }
+        protected override string KeyPath { get { return Keys.UpdateSigningPrivate; } }
+        protected override string KeyProgramPublic { get { return ProgramKeys.Update; } }
+        protected override string KeyTitle { get { return "مفتاح توقيع الإصدارات"; } }
+
+        TextBox setupTxt, versionTxt, outTxt, sigTxt;
+        Label setupInfo;
+
+        public override void Build()
+        {
+            View = new ScrollPage { Dock = DockStyle.Fill };
+            var c = View.Content;
+            KeyBanner = c.Add(new Banner("", -1, Theme.Secondary("المفاتيح", (s, e) => Shell.Navigate("keys"))));
+
+            var card = c.Add(new Card("الإصدار"));
+            setupTxt = Theme.Input(@"installer\Output\Sonbola-Update-<الإصدار>.exe", true);
+            card.Add(new Field("ملف المثبّت", PathRow(setupTxt, "مثبّت (*.exe)|*.exe", p => Picked(p)), "ملف التحديث الذي ينزّله البرنامج، أو المثبّت الكامل: لكلٍّ توقيعه."));
+            setupInfo = card.Add(Theme.Note(""));
+            versionTxt = Theme.Input("1.7.8.0", true);
+            card.Add(new Field("رقم الإصدار", versionTxt, "كما يُكتب في صفحة الإصدار على موقع الإدارة (أربعة أجزاء). يُقرأ من الملف، ويدخل في التوقيع نفسه."));
+            outTxt = Theme.Input("بجانب المثبّت: <الملف>.sig", true);
+            card.Add(new Field("ملف التوقيع", PathRow(outTxt, "توقيع (*.sig)|*.sig", null, true)));
+            var b = card.Add(new HRow { Gap = Theme.Px(8) });
+            SignBtn = b.Add(Theme.Primary("توقيع الإصدار", (s, e) => Sign()));
+            b.Add(Theme.Secondary("دليل التحديث التلقائي", (s, e) => CustomReportsPage.OpenDoc("AUTO-UPDATE.md")));
+
+            AddResult(c, "الصق التوقيع في خانة «توقيع ملف التحديث» (أو «توقيع المثبّت الكامل») في صفحة الإصدار على موقع الإدارة، مع البصمة. الموقع يتحقق منه قبل الحفظ.");
+            sigTxt = new TextBox { ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.GreenLight, RightToLeft = RightToLeft.No, Font = Theme.Mono(9f), Multiline = true, Height = Theme.Px(64), ScrollBars = ScrollBars.Vertical };
+            ResultCard.Add(sigTxt);
+            var copy = ResultCard.Add(new HRow { Gap = Theme.Px(8) });
+            copy.Add(Theme.Primary("نسخ التوقيع", (s, e) => { if (sigTxt.Text.Length > 0) Shell.Copy(sigTxt.Text, "نُسخ التوقيع."); }));
+            Controls.Add(View);
+        }
+
+        void Picked(string path)
+        {
+            try
+            {
+                var fi = new FileInfo(path);
+                string fv = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileVersion;
+                string v = ReleaseSigner.NormalizeVersion(fv);
+                if (v != null) versionTxt.Text = v;
+                setupInfo.Text = "الحجم " + (fi.Length / 1048576.0).ToString("0.#") + " م.ب  ·  آخر تعديل " + fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+                               + (v == null ? "  ·  الملف لا يحمل رقم إصدار: اكتبه" : "");
+            }
+            catch { setupInfo.Text = ""; }
+            outTxt.Text = ReleaseSigner.DefaultOut(path);
+            Ui.Relayout(setupInfo);
+        }
+
+        void Sign()
+        {
+            string setup = setupTxt.Text.Trim(), version = versionTxt.Text.Trim();
+            if (!File.Exists(setup)) { Shell.Warn("اختر ملف المثبّت."); return; }
+            if (ReleaseSigner.NormalizeVersion(version) == null) { Shell.Warn("رقم الإصدار يجب أن يكون مثل 1.7.8.0."); return; }
+            string outPath = outTxt.Text.Trim().Length > 0 ? outTxt.Text.Trim() : ReleaseSigner.DefaultOut(setup);
+            if (File.Exists(outPath) && !Shell.Ask("ملف التوقيع موجود مسبقاً:\n" + outPath + "\nاستبداله؟")) return;
+            try
+            {
+                SignBtn.Enabled = false;
+                Cursor = Cursors.WaitCursor;
+                ReleaseSigner.Result r = ReleaseSigner.Sign(setup, version, LicenceCore.ReadKey(KeyPath), KeyProgramPublic);
+                ReleaseSigner.Write(r, outPath);
+                sigTxt.Text = r.Signature;
+                ShowResult(true, "✓ وُقّع الإصدار " + r.Version, outPath,
+                    "الملف   " + setup + "\r\nالإصدار " + r.Version + "\r\nالبصمة  " + r.Sha256 + "\r\nالتوقيع " + r.Signature
+                    + "\r\nوتحقق منه المفتاح العام الذي يحمله البرنامج (UpdateSignature).");
+                Shell.Toast("وُقّع الإصدار.");
+            }
+            catch (Exception ex) { sigTxt.Text = ""; ShowResult(false, "", null, ex.Message); Shell.Warn("تعذّر التوقيع: " + ex.Message); }
+            finally { Cursor = Cursors.Default; SignBtn.Enabled = true; }
         }
     }
 }

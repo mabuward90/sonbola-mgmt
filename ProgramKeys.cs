@@ -8,6 +8,13 @@ namespace LicenceIssuer
     /// </summary>
     public static class ProgramKeys
     {
+        /// <summary>
+        /// The release-signing key's public half (UpdateSignature.PublicKeyXml in Project 1\system_code\AutoUpdate, 2026-11-27).
+        /// EMPTY until the owner makes update-signing-private.xml in «المفاتيح» and pastes its public half here, in the program and
+        /// in the admin site's _core.php: while empty the centre refuses to sign a release (ReleaseSigner.Sign), so no signature
+        /// the customers' copies would refuse is ever written.
+        /// </summary>
+        public const string Update = "";
         public const string Licence = "<RSAKeyValue><Modulus>2FWu2CEz4Ovw6Q3adE/uWR+m67Wf7Os9fKTBJOYxLlcE+ClK5ga9+K/ADl4Uhn7WJUMdCCvRcKrMGalPE4zjEqif1u1O8oFrZBe8Z9hVEoacYduHRRJmTN/BXVIA1UthqAufbvVI4gK6dKz/6IyhAG5r15wAOADjxQIo7U9Yh5Ez+5I9igsncbzwWo8CVGcwq5eRaRZFckbMh2/GQmdFAC1JWRob3n6L2FxrWtLNYxxQXLKxNFtpQTtRJcPk0qAw319HsLAo32KHkQeRy87MGd21voX49bqIL/Aw/uVEwxLlp6CVTZAzqBW8bOavYgCeLx6Y+b78h8XBjUebNk6wMQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
         public const string DbPatch = "<RSAKeyValue><Modulus>lX9c7EVFxDrv/qHuCEX6ZYVAho6V/zYWNSkJeYpzwhFYSwkGkrhVdoS4z4t9dqIJzXb6EedWjJXmNMMt4OFyZDnRqw2cjt6Udg13iKA7YMQ9OGbBEZUQck4ITF3dZEMOhrM2EwFI6XQ7hqNq0LuMs5FDIaHLyjiyttFQBeLckShuwO2hIHpW+rl/uR56TMK3MOSV2N6rhwTwEoBGslVSshsdoBu9tQBDdligK/NSnkYrLbX0urDjuGq3gyaCVHr6f79+rfwpqi/UBXpk9NtYKL4s1tqlTPmS6MZpuvpsHTLdn/itaD8T7DXP78Fy4ESyKZK8BPJEAL2mHhgUXMfqZQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
         public const string CustomReports = "<RSAKeyValue><Modulus>y8qxXIqZ6vl/FAo0WOT7BtmjlxoCKGcWkQ6yzP2g0A8UyAHBf22iuqfTUsWI1VLSbVcrfQF+c8xCBZp0nEP/ZbDwFDZBVctzCvvv+bhvB0cnUfIs9nb2ATVMGAB9XSqymHr/ZRWiD2nbZfoQL4lmuFBWK5u+kbUBtm/tmB5piaYpl7SNUosyRT4yCjmYguzFH7aNLpd3H9MBXOelpZTS6GyOaozWgH6GnZdJUIaTXaHHf9B4QpNyF2M6FQB+UUXFj0UXSwBiFhUZs7fYytF5DCJH4sHObfgWs6OMjePVQoxRbXjGsRGV28oZZkWhuy3IqjOPh6qMLf72j/Q+e/2vcQ==</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";

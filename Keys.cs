@@ -15,6 +15,8 @@ namespace LicenceIssuer
         public static string SupportSecret { get { return Path.Combine(Folder, "support-secret.txt"); } }
         public static string DbPatchPrivate { get { return Path.Combine(Folder, "dbpatch-private.xml"); } }
         public static string CustomReportsPrivate { get { return Path.Combine(Folder, "custom-reports-private.xml"); } }
+        /// <summary>Signs every release of the program (ReleaseSigner, 2026-11-27): the SYSTEM updater and the update window install nothing else.</summary>
+        public static string UpdateSigningPrivate { get { return Path.Combine(Folder, "update-signing-private.xml"); } }
 
         public static bool Present(string path)
         {

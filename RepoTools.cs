@@ -38,6 +38,9 @@ namespace LicenceIssuer
         /// </summary>
         public static string DesktopRepository()
         {
+            // a worktree of the desktop under work names itself (the tests of a branch, 2026-11-27); the folder must be a repository
+            string named = Environment.GetEnvironmentVariable("SONBOLA_DESKTOP_REPO");
+            if (!string.IsNullOrWhiteSpace(named) && Directory.Exists(Path.Combine(named, "Project 1")) && Directory.Exists(Path.Combine(named, "docs"))) return named;
             try
             {
                 for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null; d = d.Parent)

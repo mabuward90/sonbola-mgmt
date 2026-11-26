@@ -71,7 +71,10 @@ namespace LicenceIssuer.Tests
             Assert.AreEqual(KeyIn(Path.Combine(root, "Project 1", "system_code", "Licence.cs")), ProgramKeys.Licence, "Licence.PublicKeyXml changed: copy it into ProgramKeys.cs");
             Assert.AreEqual(KeyIn(Path.Combine(root, "Project 1", "system_code", "DbPatches.cs")), ProgramKeys.DbPatch, "DbPatches.PublicKeyXml changed: copy it into ProgramKeys.cs");
             Assert.AreEqual(KeyIn(Path.Combine(root, "Project 1", "DB", "CustomReports.cs")), ProgramKeys.CustomReports, "CustomReports.PublicKeyXml changed: copy it into ProgramKeys.cs");
-            foreach (var k in new[] { ProgramKeys.Licence, ProgramKeys.DbPatch, ProgramKeys.CustomReports })
+            // the release-signing key (2026-11-27): until the owner makes it, both sides are empty and the 2048-bit check below says so
+            Assert.AreEqual(KeyIn(Path.Combine(root, "Project 1", "system_code", "AutoUpdate", "UpdateSignature.cs")), ProgramKeys.Update, "UpdateSignature.PublicKeyXml changed: copy it into ProgramKeys.cs");
+            Assert.IsFalse(string.IsNullOrEmpty(ProgramKeys.Update), "the release-signing key is not generated yet: make update-signing-private.xml in «المفاتيح», then paste its public half into UpdateSignature.PublicKeyXml, ProgramKeys.Update and the admin site's RELEASE_PUBLIC_KEY");
+            foreach (var k in new[] { ProgramKeys.Licence, ProgramKeys.DbPatch, ProgramKeys.CustomReports, ProgramKeys.Update })
                 using (var rsa = new RSACryptoServiceProvider()) { rsa.FromXmlString(k); Assert.AreEqual(2048, rsa.KeySize); }
         }
 
