@@ -374,6 +374,18 @@ namespace LicenceIssuer
         void MakeMissing()
         {
             bool vault = SigningKeys.VaultExists;
+            // a random secret the centre makes (مفتاح رموز الفنيين)
+            foreach (var k in KeyInventory.Catalog.Where(k => k.RandomSecret && !File.Exists(System.IO.Path.Combine(Keys.Folder, k.File))).ToList())
+            {
+                if (!Shell.Ask("«" + k.Title + "» غير موجود في مجلد المفاتيح.\n\nإنشاؤه؟ إن كان في نسخة احتياطية أو على موقع الإدارة فأعده منها بدلاً من ذلك: "
+                    + "سر جديد يوقف رمز كل فني حتى يُنشئ رمزاً جديداً من «حسابي».")) continue;
+                try
+                {
+                    string path = KeyInventory.GenerateSecret(Keys.Folder, k);
+                    Shell.Warn("أُنشئ " + k.Title + ":\n" + path + "\n\nضعه:\n" + k.SecretGoes + "\n\nثم خذ نسخة احتياطية من مجلد المفاتيح.");
+                }
+                catch (Exception ex) { Shell.Warn("تعذّر إنشاء السر: " + ex.Message); }
+            }
             var missing = KeyInventory.Catalog.Where(k => k.ProgramPublicKey != null && !k.Retired && !(vault && k.InVault != null))
                 .Where(k => !File.Exists(System.IO.Path.Combine(Keys.Folder, k.File))).ToList();
             if (missing.Count == 0) { Shell.Toast(vault ? "مفتاحا التوقيع في الملف المشفّر. المركز لا يُنشئ مفتاحاً بدلهما." : "مفاتيح التوقيع كلها موجودة. المركز لا يستبدل مفتاحاً موجوداً."); return; }

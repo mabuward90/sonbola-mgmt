@@ -22,6 +22,8 @@ namespace LicenceIssuer
             public bool Retired;               // an old signing key that signs nothing any more (docs/TWO-KEYS.md)
             public string InVault;             // "licence" / "release": the plain file of a key the keys file now holds
             public bool Vault;                 // the encrypted keys file itself
+            public bool RandomSecret;          // a random secret the centre makes when missing (never replaced)
+            public string SecretGoes;          // where a new secret must also go
         }
 
         public static readonly Known[] Catalog =
@@ -30,6 +32,10 @@ namespace LicenceIssuer
             new Known { File = KeyVault.FileName, Title = "ملف المفاتيح المشفّر", Purpose = "مفتاح التراخيص ومفتاح التوقيع مشفّرين بكلمة مرور لا يعرفها الخادم. نسخته على موقع الإدارة.", Section = "keys", Vault = true },
             new Known { File = "licence-private.xml", Title = "مفتاح التراخيص (ملف خام)", Purpose = "يوقّع ملفات الترخيص (.lic). بعد الترحيل صار في الملف المشفّر، وينقل المركز هذا الملف إلى مجلد تختاره.", Section = "licences", ProgramPublicKey = ProgramKeys.Licence, Critical = true, InVault = KeyVault.LicenceName },
             new Known { File = "support-secret.txt", Title = "سر كود المشرف", Purpose = "يحسب كود superadmin اليومي وكود فك كلمة المرور.", Section = "support-code", Critical = true },
+            // «رمز الفني» (2026-12-02, digital_gate docs/TECHNICIAN-CODE.md): the program and the admin site derive each
+            // technician's authenticator secret from it; a new one stops every technician's code until each makes a new QR
+            new Known { File = "tech-code-secret.txt", Title = "مفتاح رموز الفنيين", Purpose = "يُبنى داخل البرنامج وعلى موقع الإدارة: منه يُشتق رمز كل فني يدخل كسوبر أدمن برمز تطبيق المصادقة دون إنترنت.", RandomSecret = true,
+                SecretGoes = "• يُبنى داخل البرنامج تلقائياً من مجلد المفاتيح (أعد بناء البرنامج)" + "\n" + "• 'tech_code_key' في _support_keys.php لموقع الإدارة (api/v1 والجذر)" },
             // the release signature (2026-11-27): the SYSTEM updater and the update window install only a setup signed with it; since
             // 2026-12-02 it also signs database updates and custom reports (with their own prefixes)
             new Known { File = "update-signing-private.xml", Title = "مفتاح التوقيع (ملف خام)", Purpose = "يوقّع الإصدارات وتحديثات قاعدة البيانات والتقارير الخاصة. بعد الترحيل صار في الملف المشفّر، وينقل المركز هذا الملف إلى مجلد تختاره.", Section = "release", ProgramPublicKey = ProgramKeys.Update, Critical = true, InVault = KeyVault.ReleaseName },
@@ -53,6 +59,23 @@ namespace LicenceIssuer
         };
 
         public sealed class NewKey { public string PrivatePath, PublicPath, PublicXml, Where; }
+
+        /// <summary>
+        /// A missing random secret (<see cref="Known.RandomSecret"/>): 32 random bytes as base64, UTF-8 without BOM, made only
+        /// where there is none. Returns its path; the secret itself is never shown.
+        /// </summary>
+        public static string GenerateSecret(string folder, Known k)
+        {
+            if (!k.RandomSecret) throw new InvalidOperationException("هذا الملف ليس سراً يُنشئه المركز.");
+            string path = System.IO.Path.Combine(folder, k.File);
+            if (File.Exists(path)) throw new InvalidOperationException("السر موجود مسبقاً ولن يُستبدل: " + path);
+            Directory.CreateDirectory(folder);
+            byte[] raw = new byte[32];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create()) rng.GetBytes(raw);
+            byte[] text = new System.Text.UTF8Encoding(false).GetBytes(Convert.ToBase64String(raw));
+            using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) f.Write(text, 0, text.Length);
+            return path;
+        }
 
         /// <summary>Where each signing key's public half lives: the program's constant(s), and the centre's own copy.</summary>
         public static string WhereThePublicHalfGoes(Known k)

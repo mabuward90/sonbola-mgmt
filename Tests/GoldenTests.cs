@@ -378,6 +378,18 @@ namespace LicenceIssuer.Tests
                 Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, k));
                 Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "update-signing-private.xml")));
                 Assert.IsFalse(File.Exists(n.PrivatePath));
+
+                // «رمز الفني» (2026-12-02): the technicians' key is a random secret, made once, never replaced, never a signing key
+                var tech = KeyInventory.Catalog.First(x => x.File == "tech-code-secret.txt");
+                string tp = KeyInventory.GenerateSecret(dir, tech);
+                string secret = File.ReadAllText(tp);
+                Assert.AreEqual(32, Convert.FromBase64String(secret).Length);
+                Assert.AreNotEqual(0xEF, File.ReadAllBytes(tp)[0], "no BOM: MainApp.csproj reads the text as it is");
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.GenerateSecret(dir, tech));
+                Assert.AreEqual(secret, File.ReadAllText(tp), "an existing secret is never replaced");
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, tech));
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.GenerateSecret(dir, KeyInventory.Catalog.First(x => x.File == "support-secret.txt")));
+                StringAssert.Contains(tech.SecretGoes, "tech_code_key");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
