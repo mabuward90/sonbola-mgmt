@@ -13,7 +13,8 @@ namespace LicenceIssuer
 {
     /// <summary>
     /// A custom report («تقرير خاص», docs\CUSTOM-REPORTS.md) signed into the one file a company receives, &lt;code&gt;-v&lt;version&gt;.sonrpt:
-    /// {"payload": "&lt;the definition as JSON text&gt;", "signature": "&lt;base64 RSA-SHA256&gt;"}.
+    /// {"payload": "&lt;the definition as JSON text&gt;", "signature": "&lt;base64 RSA-SHA256&gt;", "key": "release"} - since the two keys
+    /// (docs\TWO-KEYS.md, 2026-12-02) signed with the RELEASE key over "sonbola-report|" + payload; such a package opens on 1.7.9+.
     ///
     /// THE CENTRE IS THE REFERENCE (owner, 2026-11-18): this replaces tools\custom-report-sign.ps1, which was deleted. Its output
     /// is the script's byte for byte (Tests\Golden\reports, recorded from the script's last run), and every check the script made
@@ -50,29 +51,40 @@ namespace LicenceIssuer
 
         public sealed class Outcome { public bool Ok; public string Path, Message, Log; }
 
-        /// <summary>Signs with the key in the keys folder, checks the result with the program's public key, then writes it.</summary>
-        public static Task<Outcome> SignAsync(string definitionPath, string outPath)
+        /// <summary>
+        /// Signs with the RELEASE key (docs\TWO-KEYS.md: the old custom-reports-private.xml signs nothing any more), checks the
+        /// package with the program's release key, then writes it. The package opens only on Sonbola 1.7.9 or later.
+        /// </summary>
+        public static Task<Outcome> SignAsync(string definitionPath, string outPath, string releaseKeyXml, string releasePublicXml = null)
         {
             return Task.Run(() =>
             {
                 var o = new Outcome();
-                if (!File.Exists(Keys.CustomReportsPrivate)) { o.Message = "مفتاح التقارير الخاصة غير موجود: " + Keys.CustomReportsPrivate; return o; }
+                if (string.IsNullOrWhiteSpace(releaseKeyXml)) { o.Message = "مفتاح التوقيع غير متاح."; return o; }
                 string file;
-                try { file = Package(definitionPath, LicenceCore.ReadKey(Keys.CustomReportsPrivate)); }
+                try { file = Package(definitionPath, releaseKeyXml); }
                 catch (InvalidOperationException ex) { o.Message = "لم يُوقَّع التعريف:\n" + ex.Message; return o; }
-                string error = CheckText(file);
+                string error = CheckText(file, releasePublicXml ?? ProgramKeys.Update);
                 if (error != null) { o.Message = error; return o; }
                 File.WriteAllText(outPath, file, new UTF8Encoding(false));
-                o.Ok = true; o.Path = outPath; o.Message = "وُقّع التقرير وتحقق منه مفتاح سنبلة العام.";
+                o.Ok = true; o.Path = outPath; o.Message = "وُقّع التقرير بمفتاح التوقيع وتحقق منه مفتاح سنبلة العام. يُفتح في سنبلة 1.7.9 فما فوق.";
                 return o;
             });
         }
 
         /// <summary>
-        /// The signed package's text for a definition file - exactly what custom-report-sign.ps1 wrote. Throws
-        /// InvalidOperationException (in Arabic) for what the program would refuse on import.
+        /// The signed package's text for a definition file: the payload exactly as custom-report-sign.ps1 wrote it, signed with
+        /// the RELEASE key over "sonbola-report|" + payload, in the {"payload","signature","key":"release"} envelope
+        /// (DomainSigning). Throws InvalidOperationException (in Arabic) for what the program would refuse on import.
         /// </summary>
-        public static string Package(string definitionPath, string privateKeyXml)
+        public static string Package(string definitionPath, string releaseKeyXml)
+        {
+            string payload = Payload(definitionPath);
+            return DomainSigning.Envelope(payload, DomainSigning.Sign(DomainSigning.ReportPrefix, payload, releaseKeyXml));
+        }
+
+        /// <summary>The package as the centre wrote it before the two keys (raw payload, no "key"): only for the tests' old files.</summary>
+        public static string PackageLegacy(string definitionPath, string privateKeyXml)
         {
             string payload = Payload(definitionPath);
             return LicenceCore.Envelope(payload, LicenceCore.Sign(payload, privateKeyXml));
@@ -139,23 +151,17 @@ namespace LicenceIssuer
             return sb.ToString();
         }
 
-        /// <summary>Null = the program will take the package's signature; else why not.</summary>
-        public static string Check(string packagePath)
+        /// <summary>Null = the program (1.7.9+) will take the package's signature; else why not.</summary>
+        public static string Check(string packagePath, string releasePublicXml = null)
         {
-            try { return CheckText(File.ReadAllText(packagePath, Encoding.UTF8)); }
+            try { return CheckText(File.ReadAllText(packagePath, Encoding.UTF8), releasePublicXml ?? ProgramKeys.Update); }
             catch (Exception ex) { return "تعذّرت قراءة الملف الموقّع: " + ex.Message; }
         }
 
-        static string CheckText(string package)
+        public static string CheckText(string package, string releasePublicXml)
         {
-            try
-            {
-                var f = JObject.Parse(package);
-                if (!AppVerify.SignatureMatches((string)f["payload"], (string)f["signature"], ProgramKeys.CustomReports))
-                    return "لم يُحفظ الملف: برنامج سنبلة سيرفض توقيعه (المفتاح الخاص ليس مفتاح التقارير الخاصة).";
-                return null;
-            }
-            catch (Exception ex) { return "تعذّرت قراءة الملف الموقّع: " + ex.Message; }
+            string why = DomainSigning.VerifyFile(package, DomainSigning.ReportPrefix, releasePublicXml, null);
+            return why == null ? null : "لم يُحفظ الملف: برنامج سنبلة سيرفض توقيعه (" + why + ").";
         }
 
         // ------------------------------------------------------------------ Windows PowerShell 5.1, as the script ran

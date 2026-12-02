@@ -100,6 +100,28 @@ namespace LicenceIssuer
             base.OnShown(e);
             if (Current == null) Navigate("home");
             RefreshBadges();
+            // the keys file's password, once per opening of the centre (docs\TWO-KEYS.md); cancelled = the rest works
+            if (SigningKeys.NeedsPassword) BeginInvoke(new Action(() => Unlock()));
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            SigningKeys.Close();   // the decrypted keys never outlive the window
+            base.OnFormClosed(e);
+        }
+
+        /// <summary>Asks the keys file's password and opens it for this run; the open page and the badges follow. False = cancelled.</summary>
+        public bool Unlock()
+        {
+            if (!SigningKeys.VaultExists) return false;
+            if (SigningKeys.Unlocked) return true;
+            var s = KeyPrompt.Unlock(this, KeyVault.DefaultPath);
+            if (s == null) { RefreshBadges(); return false; }
+            SigningKeys.SetSession(s);
+            Toast("فُتح ملف المفاتيح (النسخة " + s.Revision + ") لهذه الجلسة.");
+            RefreshBadges();
+            if (Current != null) Current.Opened(null);
+            return true;
         }
 
         /// <summary>Opens a page (built the first time). <paramref name="arg"/> is handed to the page (a licence to renew, say).</summary>
@@ -134,16 +156,18 @@ namespace LicenceIssuer
             return page;
         }
 
-        /// <summary>The nav's badges: a section whose key is missing says so.</summary>
+        /// <summary>The nav's badges: a section whose key is missing - or whose keys file is not opened yet - says so.</summary>
         public void RefreshBadges()
         {
-            nav.SetBadge("licences", Keys.Present(Keys.LicencePrivate) ? null : "يحتاج المفتاح");
+            nav.SetBadge("licences", SigningKeys.Badge(SigningKeys.Role.Licence));
             bool secret = Keys.Present(Keys.SupportSecret);
             nav.SetBadge("support-code", secret ? null : "يحتاج السر");
             nav.SetBadge("reset", secret ? null : "يحتاج السر");
-            nav.SetBadge("reports", Keys.Present(Keys.CustomReportsPrivate) ? null : "يحتاج المفتاح");
-            nav.SetBadge("dbpatch", Keys.Present(Keys.DbPatchPrivate) ? null : "يحتاج المفتاح");
-            nav.SetBadge("release", Keys.Present(Keys.UpdateSigningPrivate) ? null : "يحتاج المفتاح");
+            // releases, database updates and custom reports: the one release key (docs\TWO-KEYS.md)
+            string release = SigningKeys.Badge(SigningKeys.Role.Release);
+            nav.SetBadge("reports", release);
+            nav.SetBadge("dbpatch", release);
+            nav.SetBadge("release", release);
         }
 
         // ------------------------------------------------------------------ messages
