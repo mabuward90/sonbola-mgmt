@@ -29,6 +29,7 @@ namespace LicenceIssuer
         DateTimePicker expiresPick;
         Control fingerprintBlock, databaseBlock, trialBlock, expiryBlock, resultCard;
         Banner keyBanner;
+        Button keyAction;
         Button createBtn;
         ScrollPage issueView;
         string lastFile; LicenceRequest lastRequest;
@@ -83,13 +84,9 @@ namespace LicenceIssuer
 
         void RefreshKey()
         {
-            string why = null;
-            try
-            {
-                if (!File.Exists(Keys.LicencePrivate)) why = "مفتاح التراخيص غير موجود في مجلد المفاتيح: " + Keys.LicencePrivate;
-                else if (!LicenceCore.MatchesPublic(LicenceCore.ReadKey(Keys.LicencePrivate), ProgramKeys.Licence)) why = "ملف مفتاح التراخيص لا يطابق المفتاح الذي يحمله برنامج سنبلة.";
-            }
-            catch (Exception ex) { why = "تعذّرت قراءة مفتاح التراخيص: " + ex.Message; }
+            // the licence key: from the encrypted keys file once it exists (its password once per run), else licence-private.xml
+            string why = SigningKeys.Why(SigningKeys.Role.Licence);
+            SigningPage.SetText(keyAction, SigningKeys.NeedsPassword ? "إدخال كلمة المرور" : "المفاتيح");
             keyBanner.Message.Text = (why ?? "") + (why != null ? "  السجل يُقرأ بلا مفتاح، أما الإصدار فيحتاجه." : "");
             keyBanner.Visible = why != null;
             createBtn.Enabled = why == null;
@@ -102,7 +99,8 @@ namespace LicenceIssuer
             var c = page.Content;
             c.Padding = Theme.Px(24, 12, 24, 24);
 
-            keyBanner = c.Add(new Banner("", -1, Theme.Secondary("المفاتيح", (s, e) => Shell.Navigate("keys"))));
+            keyAction = Theme.Secondary("المفاتيح", (s, e) => { if (SigningKeys.NeedsPassword) Shell.Unlock(); else Shell.Navigate("keys"); });
+            keyBanner = c.Add(new Banner("", -1, keyAction));
 
             // type and package
             var row1 = c.Add(new HRow { Stretch = true, Gap = Theme.Px(14) });
@@ -254,7 +252,7 @@ namespace LicenceIssuer
             {
                 string folder = Settings.Folder;
                 string payload;
-                string file = LicenceCore.Build(r, LicenceCore.ReadKey(Keys.LicencePrivate), out payload);
+                string file = LicenceCore.Build(r, SigningKeys.Get(SigningKeys.Role.Licence), out payload);
                 string check = AppVerify.Check(file, r);
                 if (check != null) { Shell.Warn("لم يُحفظ الملف.\n" + check); return; }
                 Directory.CreateDirectory(folder);

@@ -15,9 +15,26 @@ namespace LicenceIssuer
         protected Button SignBtn;
         protected string LastPath;
 
-        protected abstract string KeyPath { get; }
-        protected abstract string KeyProgramPublic { get; }
-        protected abstract string KeyTitle { get; }
+        /// <summary>The key this page signs with: the release key for every page here (docs\TWO-KEYS.md).</summary>
+        protected virtual SigningKeys.Role KeyRole { get { return SigningKeys.Role.Release; } }
+
+        /// <summary>The red strip of a key that is not at hand, with «إدخال كلمة المرور» or «المفاتيح».</summary>
+        protected Banner MakeKeyBanner()
+        {
+            Button action = null;
+            action = Theme.Secondary("المفاتيح", (s, e) => { if (SigningKeys.NeedsPassword) Shell.Unlock(); else Shell.Navigate("keys"); });
+            KeyBannerAction = action;
+            return new Banner("", -1, action);
+        }
+        protected Button KeyBannerAction;
+
+        internal static void SetText(Button b, string text)
+        {
+            if (b == null || b.Text == text) return;
+            b.Text = text;
+            b.Width = TextRenderer.MeasureText(text, b.Font).Width + Theme.Px(32);
+            if (b.Parent != null) Ui.Relayout(b.Parent);
+        }
 
         protected static HRow PathRow(TextBox box, string filter, Action<string> picked, bool save = false)
         {
@@ -66,14 +83,8 @@ namespace LicenceIssuer
 
         public override void Opened(object arg)
         {
-            string why = null;
-            try
-            {
-                if (!File.Exists(KeyPath)) why = KeyTitle + " غير موجود في مجلد المفاتيح: " + KeyPath;
-                else if (string.IsNullOrEmpty(KeyProgramPublic)) why = KeyTitle + ": نصفه العام غير مسجّل في المركز بعد (ProgramKeys). ضعه في البرنامج والمركز وموقع الإدارة، وابنِ المركز من جديد.";
-                else if (!LicenceCore.MatchesPublic(LicenceCore.ReadKey(KeyPath), KeyProgramPublic)) why = KeyTitle + " لا يطابق المفتاح العام الذي يحمله برنامج سنبلة: سيرفض البرنامج ما يُوقّع به.";
-            }
-            catch (Exception ex) { why = "تعذّرت قراءة " + KeyTitle + ": " + ex.Message; }
+            string why = SigningKeys.Why(KeyRole);
+            SetText(KeyBannerAction, SigningKeys.NeedsPassword ? "إدخال كلمة المرور" : "المفاتيح");
             KeyBanner.Message.Text = why ?? ""; KeyBanner.Visible = why != null;
             SignBtn.Enabled = why == null;
             View.Content.Relayout();
@@ -82,15 +93,13 @@ namespace LicenceIssuer
 
     /// <summary>
     /// «التقارير الخاصة» (docs\CUSTOM-REPORTS.md): a report definition (.json) signed into a .sonrpt package by
-    /// CustomReportSigner (every check of the definition, the reference since the script was deleted), then checked with the program's key.
+    /// CustomReportSigner (every check of the definition, the reference since the script was deleted), signed with the RELEASE key
+    /// (docs/TWO-KEYS.md) and checked with the program's release key. Such a package opens on 1.7.9 or later.
     /// </summary>
     sealed class CustomReportsPage : SigningPage
     {
         public override string Title { get { return "توقيع التقارير الخاصة"; } }
         public override string Subtitle { get { return "تعريف تقرير (.json) ← حزمة موقّعة (.sonrpt) تستوردها الشركة في مركز التقارير."; } }
-        protected override string KeyPath { get { return Keys.CustomReportsPrivate; } }
-        protected override string KeyProgramPublic { get { return ProgramKeys.CustomReports; } }
-        protected override string KeyTitle { get { return "مفتاح التقارير الخاصة"; } }
 
         TextBox defTxt, outTxt;
         Label summaryLbl;
@@ -99,7 +108,7 @@ namespace LicenceIssuer
         {
             View = new ScrollPage { Dock = DockStyle.Fill };
             var c = View.Content;
-            KeyBanner = c.Add(new Banner("", -1, Theme.Secondary("المفاتيح", (s, e) => Shell.Navigate("keys"))));
+            KeyBanner = c.Add(MakeKeyBanner());
 
             var card = c.Add(new Card("التعريف"));
             defTxt = Theme.Input("ملف تعريف التقرير .json", true);
@@ -110,8 +119,9 @@ namespace LicenceIssuer
             var b = card.Add(new HRow { Gap = Theme.Px(8) });
             SignBtn = b.Add(Theme.Primary("توقيع التقرير", async (s, e) => await Sign()));
             b.Add(Theme.Secondary("دليل التقارير الخاصة", (s, e) => OpenDoc("CUSTOM-REPORTS.md")));
+            card.Add(Theme.Note("يُوقَّع بمفتاح التوقيع (مفتاح الإصدارات). لا يفتح التقرير إلا في سنبلة 1.7.9 فما فوق: النسخ من 1.7.5 إلى 1.7.8 ترفضه حتى يحدّثها التحديث التلقائي."));
 
-            AddResult(c, "تحقّق منها مفتاح سنبلة العام. ترسلها للشركة فتستوردها من «إدارة التقارير الخاصة» أو تضعها في مجلد CustomReports بجانب البرنامج.");
+            AddResult(c, "تحقّق منها مفتاح سنبلة العام (مفتاح التوقيع)، وتُفتح في سنبلة 1.7.9 فما فوق. ترسلها للشركة فتستوردها من «إدارة التقارير الخاصة» أو تضعها في مجلد CustomReports بجانب البرنامج.");
             Controls.Add(View);
         }
 
@@ -140,7 +150,7 @@ namespace LicenceIssuer
             ShowResult(false, "", null, "جارٍ التوقيع…");
             try
             {
-                var o = await CustomReportSigner.SignAsync(def, outPath);
+                var o = await CustomReportSigner.SignAsync(def, outPath, SigningKeys.Get(SigningKeys.Role.Release));
                 ShowResult(o.Ok, o.Ok ? "✓ وُقّعت الحزمة " + Path.GetFileName(o.Path) : "", o.Path, (o.Message ?? "") + "\r\n\r\n" + (o.Log ?? ""));
                 if (o.Ok) Shell.Toast("وُقّع التقرير."); else Shell.Warn(o.Message);
             }
@@ -159,15 +169,13 @@ namespace LicenceIssuer
 
     /// <summary>
     /// «تحديثات قاعدة البيانات»: a migration section (.sql) signed into &lt;name&gt;.update.json - DbPatchSigner,
-    /// the reference - checked with the program's DbPatches key before it is written. It is uploaded on the admin site.
+    /// the reference - signed with the RELEASE key (docs/TWO-KEYS.md), min_version 1.7.9.0 at least, checked with the program's
+    /// release key before it is written. It is uploaded on the admin site.
     /// </summary>
     sealed class DbPatchPage : SigningPage
     {
         public override string Title { get { return "توقيع تحديثات قاعدة البيانات"; } }
         public override string Subtitle { get { return "قسم ترحيل (.sql) ← ملف تحديث موقّع (.update.json) يُرفع على موقع الإدارة."; } }
-        protected override string KeyPath { get { return Keys.DbPatchPrivate; } }
-        protected override string KeyProgramPublic { get { return ProgramKeys.DbPatch; } }
-        protected override string KeyTitle { get { return "مفتاح تحديثات قاعدة البيانات"; } }
 
         TextBox sqlTxt, nameTxt, minTxt, maxTxt, notesTxt, outTxt;
         Label sqlInfo;
@@ -176,7 +184,7 @@ namespace LicenceIssuer
         {
             View = new ScrollPage { Dock = DockStyle.Fill };
             var c = View.Content;
-            KeyBanner = c.Add(new Banner("", -1, Theme.Secondary("المفاتيح", (s, e) => Shell.Navigate("keys"))));
+            KeyBanner = c.Add(MakeKeyBanner());
 
             var card = c.Add(new Card("التحديث"));
             sqlTxt = Theme.Input("ملف .sql (قسم من db\\migrations)", true);
@@ -184,11 +192,11 @@ namespace LicenceIssuer
             sqlInfo = card.Add(Theme.Note(""));
             nameTxt = Theme.Input("0123_what_it_does.sql", true);
             nameTxt.TextChanged += (s, e) => { if (sqlTxt.Text.Length > 0) outTxt.Text = DbPatchSigner.DefaultOut(Req()); };
-            minTxt = Theme.Input("مثال 4.2.0.0 (اختياري)", true);
+            minTxt = Theme.Input(DbPatchSigner.FirstVersionWithReleaseKey + " على الأقل", true);
             maxTxt = Theme.Input("اختياري", true);
             var r = card.Add(new HRow { Gap = Theme.Px(14) });
             r.Add(new Field("اسم التحديث", nameTxt, "أربعة أرقام ثم _ ثم الاسم، وينتهي بـ .sql"), 50);
-            r.Add(new Field("أقل إصدار", minTxt), 25);
+            r.Add(new Field("أقل إصدار", minTxt, "فارغ أو أقل = " + DbPatchSigner.FirstVersionWithReleaseKey), 25);
             r.Add(new Field("أعلى إصدار", maxTxt), 25);
             notesTxt = Theme.Input("ماذا يغيّر هذا التحديث (يظهر في موقع الإدارة)");
             card.Add(new Field("ملاحظات", notesTxt));
@@ -197,7 +205,8 @@ namespace LicenceIssuer
             var b = card.Add(new HRow { Gap = Theme.Px(8) });
             SignBtn = b.Add(Theme.Primary("توقيع التحديث", (s, e) => Sign()));
 
-            AddResult(c, "تحقّق منه مفتاح سنبلة العام. ارفعه من موقع الإدارة (التحديثات) لتطبّقه نسخ الزبائن.");
+            card.Add(Theme.Note("يُوقَّع بمفتاح التوقيع (مفتاح الإصدارات). النسخ من 1.7.5 إلى 1.7.8 لا تعرفه، فيُكتب أقل إصدار " + DbPatchSigner.FirstVersionWithReleaseKey + " على الأقل: يصل التحديث إلى من حدّثه التحديث التلقائي إلى 1.7.9 فما فوق. إصدار أعلى تكتبه يبقى كما هو."));
+            AddResult(c, "تحقّق منه مفتاح سنبلة العام (مفتاح التوقيع). ارفعه من موقع الإدارة (التحديثات) لتطبّقه نسخ الزبائن من 1.7.9 فما فوق.");
             Controls.Add(View);
         }
 
@@ -229,8 +238,9 @@ namespace LicenceIssuer
             if (File.Exists(r.Out) && !Shell.Ask("الملف موجود مسبقاً:\n" + r.Out + "\nاستبداله؟")) return;
             try
             {
-                string path = DbPatchSigner.Sign(r, LicenceCore.ReadKey(Keys.DbPatchPrivate));
-                ShowResult(true, "✓ وُقّع التحديث " + DbPatchSigner.NameOf(r), path, "وُقّع " + r.SqlPath + "\r\nإلى " + path + "\r\nوتحقق منه مفتاح البرنامج العام (DbPatches).");
+                string path = DbPatchSigner.Sign(r, SigningKeys.Get(SigningKeys.Role.Release));
+                minTxt.Text = r.MinVersion;
+                ShowResult(true, "✓ وُقّع التحديث " + DbPatchSigner.NameOf(r), path, "وُقّع " + r.SqlPath + "\r\nإلى " + path + "\r\nبمفتاح التوقيع، أقل إصدار " + r.MinVersion + "، وتحقق منه مفتاح البرنامج العام (UpdateSignature).");
                 Shell.Toast("وُقّع التحديث.");
             }
             catch (Exception ex) { ShowResult(false, "", null, ex.Message); Shell.Warn("تعذّر التوقيع: " + ex.Message); }
@@ -239,7 +249,7 @@ namespace LicenceIssuer
 
     /// <summary>
     /// «توقيع إصدار البرنامج» (2026-11-27, the 1.7.7 audit's first item): a setup (Sonbola-Update-*.exe / Sonbola-Setup-*.exe) signed
-    /// with update-signing-private.xml into a .sig beside it (ReleaseSigner). The signature goes beside the fingerprint on the admin
+    /// with the release key («مفتاح التوقيع»: the keys file, or update-signing-private.xml before the migration) into a .sig beside it (ReleaseSigner). The signature goes beside the fingerprint on the admin
     /// site's release page; the program installs nothing without it. installer\build-installer.ps1 does the same through the command
     /// line (--sign-release) - this page is for a setup signed by hand, or to see a signature again.
     /// </summary>
@@ -247,9 +257,6 @@ namespace LicenceIssuer
     {
         public override string Title { get { return "توقيع إصدار البرنامج"; } }
         public override string Subtitle { get { return "ملف المثبّت (.exe) ← توقيع RSA يُلصق مع البصمة في صفحة الإصدار على موقع الإدارة. منذ 1.7.8 لا تثبّت نسخ الزبائن إصداراً بلا توقيع صحيح."; } }
-        protected override string KeyPath { get { return Keys.UpdateSigningPrivate; } }
-        protected override string KeyProgramPublic { get { return ProgramKeys.Update; } }
-        protected override string KeyTitle { get { return "مفتاح توقيع الإصدارات"; } }
 
         TextBox setupTxt, versionTxt, outTxt, sigTxt;
         Label setupInfo;
@@ -258,7 +265,7 @@ namespace LicenceIssuer
         {
             View = new ScrollPage { Dock = DockStyle.Fill };
             var c = View.Content;
-            KeyBanner = c.Add(new Banner("", -1, Theme.Secondary("المفاتيح", (s, e) => Shell.Navigate("keys"))));
+            KeyBanner = c.Add(MakeKeyBanner());
 
             var card = c.Add(new Card("الإصدار"));
             setupTxt = Theme.Input(@"installer\Output\Sonbola-Update-<الإصدار>.exe", true);
@@ -307,7 +314,7 @@ namespace LicenceIssuer
             {
                 SignBtn.Enabled = false;
                 Cursor = Cursors.WaitCursor;
-                ReleaseSigner.Result r = ReleaseSigner.Sign(setup, version, LicenceCore.ReadKey(KeyPath), KeyProgramPublic);
+                ReleaseSigner.Result r = ReleaseSigner.Sign(setup, version, SigningKeys.Get(SigningKeys.Role.Release), ProgramKeys.Update);
                 ReleaseSigner.Write(r, outPath);
                 sigTxt.Text = r.Signature;
                 ShowResult(true, "✓ وُقّع الإصدار " + r.Version, outPath,

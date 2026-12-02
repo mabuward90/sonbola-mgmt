@@ -31,6 +31,8 @@
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
+    <!-- the tests lower KeyVault's PBKDF2 rounds (internal knobs) so they run in seconds; the program never does -->
+    <InternalsVisibleTo Include="LicenceIssuer.Tests" />
   </ItemGroup>
 
   <ItemGroup>

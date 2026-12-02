@@ -15,8 +15,11 @@ namespace LicenceIssuer.Tests
     /// reports, gave the support codes and made the keys were deleted. Before that they were run one last time with a TEST key
     /// and a TEST secret; what they wrote is in Golden\ (never the owner's keys). The centre must give the same bytes:
     ///   licences\*.lic                 licence-sign.ps1 (normal, trial, legacy, database, database + legacy)
-    ///   dbpatch\*.update.json          dbpatch-sign.ps1
-    ///   reports\*.sonrpt               custom-report-sign.ps1 (the two examples of docs\custom-reports and an edge case)
+    ///   dbpatch\*.update.json          the centre, 2026-12-02 (the two keys: release key, "sonbola-dbpatch|", "key":"release");
+    ///                                  the script's own files are in legacy\dbpatch (same payloads, old raw signature)
+    ///   reports\&lt;code&gt;-v&lt;n&gt;.sonrpt     the centre, 2026-12-02 (release key, "sonbola-report|", "key":"release"); the
+    ///                                  script's (custom-report-sign.ps1) are in legacy\reports
+    ///   In both, the test key stands for Sonbola's release key; the desktop's tests can read them as they are.
     ///   support\codes.tsv              support-code.ps1 (daily codes, unlock codes)
     ///   support\support-code.html      support-code.ps1 -PhonePage's template with the test secret. The script's own run
     ///                                  garbled the page's Arabic (Windows PowerShell 5.1 read the BOM-less .ps1 as ANSI), so
@@ -33,6 +36,8 @@ namespace LicenceIssuer.Tests
         }
 
         static string TestKey { get { return File.ReadAllText(Golden("test-only-key.xml")); } }
+        /// <summary>The test key's public half: in these tests it stands for Sonbola's RELEASE public key.</summary>
+        static string TestPublic { get { return LicenceCore.PublicXml(TestKey); } }
 
         static void SameBytes(string goldenPath, string mine, string what)
         {
@@ -79,47 +84,128 @@ namespace LicenceIssuer.Tests
 
         // ------------------------------------------------------------------ database updates
 
+        static readonly string Sql = Golden("dbpatch", "0999_golden_patch.sql");
+
+        /// <summary>The two database-update cases; their signed_utc is the one the scripts' last run recorded (legacy\dbpatch).</summary>
+        static Tuple<string, DbPatchSigner.Request>[] DbPatchCases()
+        {
+            var cases = new[]
+            {
+                Tuple.Create("0999_golden_patch.sql.update.json", new DbPatchSigner.Request { SqlPath = Sql, MinVersion = "1.2.3.4", MaxVersion = "9.0.0.0", Notes = "ملاحظة <1> & 'ب'" }),
+                Tuple.Create("renamed.update.json", new DbPatchSigner.Request { SqlPath = Sql, Name = "1234_renamed-Patch.sql" }),
+            };
+            foreach (var c in cases)
+                c.Item2.SignedUtc = DateTime.ParseExact(FieldOf(PayloadOf(Golden("legacy", "dbpatch", c.Item1)), "signed_utc"), "yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
+            return cases;
+        }
+
+        /// <summary>
+        /// Since the two keys (docs\TWO-KEYS.md, 2026-12-02): signed with the RELEASE key (here the test key) over "sonbola-dbpatch|" +
+        /// payload, envelope {"payload","signature","key":"release"}, min_version raised to 1.7.9.0. Re-recorded ON PURPOSE on
+        /// 2026-12-02 with that change; the old files are in Golden\legacy\dbpatch.
+        /// </summary>
         [TestMethod]
         public void Database_update_files_are_the_recorded_bytes()
         {
-            string sql = Golden("dbpatch", "0999_golden_patch.sql");
-            var cases = new[]
+            foreach (var c in DbPatchCases())
             {
-                Tuple.Create("0999_golden_patch.sql.update.json", new DbPatchSigner.Request { SqlPath = sql, MinVersion = "1.2.3.4", MaxVersion = "9.0.0.0", Notes = "ملاحظة <1> & 'ب'" }),
-                Tuple.Create("renamed.update.json", new DbPatchSigner.Request { SqlPath = sql, Name = "1234_renamed-Patch.sql" }),
-            };
-            foreach (var c in cases)
-            {
-                string path = Golden("dbpatch", c.Item1);
                 var r = c.Item2;
-                r.SignedUtc = DateTime.ParseExact(FieldOf(PayloadOf(path), "signed_utc"), "yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture,
-                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
                 Assert.IsNull(DbPatchSigner.Validate(r), c.Item1);
-                string payload = DbPatchSigner.Payload(r, File.ReadAllText(sql, Encoding.UTF8));
-                SameBytes(path, LicenceCore.Envelope(payload, LicenceCore.Sign(payload, TestKey)), c.Item1);
+                SameBytes(Golden("dbpatch", c.Item1), DbPatchSigner.Build(r, File.ReadAllText(Sql, Encoding.UTF8), TestKey), c.Item1);
+                Assert.AreEqual("1.7.9.0", r.MinVersion, "min_version raised");
+                Assert.IsNull(DbPatchSigner.Check(File.ReadAllText(Golden("dbpatch", c.Item1), Encoding.UTF8), TestPublic), c.Item1 + " verifies with the test key as the release key");
             }
 
-            // a key that is not Sonbola's is refused before anything is written
+            // a key that is not Sonbola's release key is refused before anything is written
             string dir = Path.Combine(Path.GetTempPath(), "golden-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             try
             {
-                var refused = new DbPatchSigner.Request { SqlPath = sql, Out = Path.Combine(dir, "x.update.json") };
+                var refused = new DbPatchSigner.Request { SqlPath = Sql, Out = Path.Combine(dir, "x.update.json") };
                 Assert.ThrowsException<InvalidOperationException>(() => DbPatchSigner.Sign(refused, TestKey));
                 Assert.IsFalse(File.Exists(refused.Out));
+                // with the test key as the release key the file is written, and verifies
+                var ok = new DbPatchSigner.Request { SqlPath = Sql, Out = Path.Combine(dir, "y.update.json") };
+                Assert.AreEqual(ok.Out, DbPatchSigner.Sign(ok, TestKey, TestPublic));
+                Assert.IsNull(DbPatchSigner.Check(File.ReadAllText(ok.Out, Encoding.UTF8), TestPublic));
             }
             finally { Directory.Delete(dir, true); }
         }
 
+        /// <summary>The old files (before 2026-12-02): the payload is unchanged, only the signing changed.</summary>
+        [TestMethod]
+        public void Legacy_database_update_files_still_come_from_the_same_payload()
+        {
+            var cases = DbPatchCases();
+            cases[0].Item2.MinVersion = "1.2.3.4";   // the old files were not raised
+            foreach (var c in cases)
+            {
+                string payload = DbPatchSigner.Payload(c.Item2, File.ReadAllText(Sql, Encoding.UTF8));
+                SameBytes(Golden("legacy", "dbpatch", c.Item1), LicenceCore.Envelope(payload, LicenceCore.Sign(payload, TestKey)), "legacy " + c.Item1);
+            }
+        }
+
+        [TestMethod]
+        public void Database_update_min_version_is_raised_to_the_first_version_with_the_release_key()
+        {
+            Assert.AreEqual("1.7.9.0", DbPatchSigner.FirstVersionWithReleaseKey);
+            Assert.AreEqual("1.7.9.0", DbPatchSigner.EffectiveMinVersion(""));
+            Assert.AreEqual("1.7.9.0", DbPatchSigner.EffectiveMinVersion(null));
+            Assert.AreEqual("1.7.9.0", DbPatchSigner.EffectiveMinVersion("1.7.8.0"));
+            Assert.AreEqual("1.7.9.0", DbPatchSigner.EffectiveMinVersion("1.7.9.0"));
+            Assert.AreEqual("1.8.0.0", DbPatchSigner.EffectiveMinVersion("1.8.0.0"), "a higher version entered is kept");
+            Assert.AreEqual("2.0.0.0", DbPatchSigner.EffectiveMinVersion(" 2.0.0.0 "));
+            Assert.IsNotNull(DbPatchSigner.Validate(new DbPatchSigner.Request { SqlPath = Sql, MaxVersion = "1.7.8.0" }), "a maximum below 1.7.9.0 reaches no program");
+            Assert.IsNull(DbPatchSigner.Validate(new DbPatchSigner.Request { SqlPath = Sql, MaxVersion = "1.7.9.0" }));
+            Assert.IsNotNull(DbPatchSigner.Validate(new DbPatchSigner.Request { SqlPath = Sql, MinVersion = "2.0.0.0", MaxVersion = "1.9.0.0" }), "max below min");
+        }
+
         // ------------------------------------------------------------------ custom reports
 
+        /// <summary>definition → the package file, &lt;code&gt;-v&lt;version&gt;.sonrpt (what the centre names it), re-recorded 2026-12-02.</summary>
+        static readonly string[][] ReportCases =
+        {
+            new[] { "sales_by_customer", "example_sales_by_customer-v1.sonrpt" },
+            new[] { "invoices_document", "example_invoices_document-v1.sonrpt" },
+            new[] { "edge_cases", "golden_edge_cases-v3.sonrpt" },
+        };
+
+        /// <summary>
+        /// Since the two keys: signed with the RELEASE key (the test key here) over "sonbola-report|" + payload, "key":"release".
+        /// Re-recorded ON PURPOSE on 2026-12-02; the payloads are the scripts' (Golden\legacy\reports, the old packages).
+        /// </summary>
         [TestMethod]
         public void Custom_report_packages_are_the_recorded_bytes()
         {
-            foreach (var name in new[] { "sales_by_customer", "invoices_document", "edge_cases" })
-                SameBytes(Golden("reports", name + ".sonrpt"), CustomReportSigner.Package(Golden("reports", name + ".json"), TestKey), name);
+            foreach (var c in ReportCases)
+            {
+                string def = Golden("reports", c[0] + ".json");
+                SameBytes(Golden("reports", c[1]), CustomReportSigner.Package(def, TestKey), c[0]);
+                Assert.AreEqual(c[1], Path.GetFileName(CustomReportSigner.DefaultOut(def, CustomReportSigner.Read(def))), "the name the centre gives it");
+                Assert.IsNull(CustomReportSigner.CheckText(File.ReadAllText(Golden("reports", c[1]), Encoding.UTF8), TestPublic), c[1]);
+                // the old package: same payload, raw signature, no "key"
+                SameBytes(Golden("legacy", "reports", c[0] + ".sonrpt"), CustomReportSigner.PackageLegacy(def, TestKey), "legacy " + c[0]);
+                Assert.AreEqual(PayloadOf(Golden("legacy", "reports", c[0] + ".sonrpt")), PayloadOf(Golden("reports", c[1])), "the payload did not change");
+            }
             // the edge case: no "format" and a record layout give format 2 at the end; " Record " and "SUM" are read loosely
             StringAssert.EndsWith(CustomReportSigner.Payload(Golden("reports", "edge_cases.json")), ",\"format\":2}");
+        }
+
+        /// <summary>
+        /// Writes the re-recorded files into the SOURCE Golden folder, only when SONBOLA_RECORD_GOLDEN names it (a deliberate
+        /// re-recording, docs in README «الفحوصات»). Inconclusive otherwise.
+        /// </summary>
+        [TestMethod]
+        public void Record_golden_files_on_purpose()
+        {
+            string target = Environment.GetEnvironmentVariable("SONBOLA_RECORD_GOLDEN");
+            if (string.IsNullOrWhiteSpace(target)) Assert.Inconclusive("set SONBOLA_RECORD_GOLDEN to Tests\\Golden to re-record");
+            var utf8 = new UTF8Encoding(false);
+            foreach (var c in DbPatchCases())
+                File.WriteAllText(Path.Combine(target, "dbpatch", c.Item1), DbPatchSigner.Build(c.Item2, File.ReadAllText(Sql, Encoding.UTF8), TestKey), utf8);
+            foreach (var c in ReportCases)
+                File.WriteAllText(Path.Combine(target, "reports", c[1]), CustomReportSigner.Package(Golden("reports", c[0] + ".json"), TestKey), utf8);
         }
 
         [TestMethod]
@@ -168,12 +254,16 @@ namespace LicenceIssuer.Tests
             return p;
         }
 
-        /// <summary>The desktop's own reader (Project 1's build, by reflection) takes a package the centre signed with the owner's key.</summary>
+        /// <summary>
+        /// The desktop's own reader (Project 1's build, by reflection) takes a package the centre signed with Sonbola's RELEASE key.
+        /// The tests never open the owner's keys folder: the key is read only from SONBOLA_RELEASE_KEY_FOR_TESTS, a plain release key
+        /// the owner points to on purpose (else Inconclusive).
+        /// </summary>
         [TestMethod]
         public void The_desktop_imports_a_report_the_centre_signed()
         {
-            string key = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "DigitalGate-keys", "custom-reports-private.xml");
-            if (!File.Exists(key)) Assert.Inconclusive("the owner's custom reports key is not on this PC");
+            string key = Environment.GetEnvironmentVariable("SONBOLA_RELEASE_KEY_FOR_TESTS");
+            if (string.IsNullOrWhiteSpace(key) || !File.Exists(key)) Assert.Inconclusive("SONBOLA_RELEASE_KEY_FOR_TESTS does not name a release key file");
             string repo = RepoTools.DesktopRepository();
             string exe = repo == null ? null : new[] { "Debug", "Release" }.Select(c => Path.Combine(repo, "Project 1", "bin", c, "Digital Wallet.exe")).FirstOrDefault(File.Exists);
             if (exe == null) Assert.Inconclusive("Project 1 is not built on this PC (Digital Wallet.exe)");
@@ -277,8 +367,17 @@ namespace LicenceIssuer.Tests
                 Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, k));
                 Assert.AreEqual(before, File.ReadAllText(n.PrivatePath), "an existing key is never replaced");
                 Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "support-secret.txt")));
-                var db = KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "dbpatch-private.xml"));
-                StringAssert.Contains(db.Where, "config.php");
+                // the two keys (2026-12-02): the retired keys are never made again
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "dbpatch-private.xml")));
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "custom-reports-private.xml")));
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "dbpatch-private.xml")));
+                Assert.IsFalse(File.Exists(Path.Combine(dir, "custom-reports-private.xml")));
+                // once the keys file is there, no plain key it holds is made in its place
+                File.Delete(n.PrivatePath);
+                File.WriteAllText(Path.Combine(dir, KeyVault.FileName), "{}");
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, k));
+                Assert.ThrowsException<InvalidOperationException>(() => KeyInventory.Generate(dir, KeyInventory.Catalog.First(x => x.File == "update-signing-private.xml")));
+                Assert.IsFalse(File.Exists(n.PrivatePath));
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

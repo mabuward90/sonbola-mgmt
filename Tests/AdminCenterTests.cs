@@ -249,7 +249,7 @@ namespace LicenceIssuer.Tests
             foreach (var k in KeyInventory.Catalog.Where(k => k.ProgramPublicKey != null))
             {
                 var e = KeyInventory.Check(k, folder);
-                if (e.State == KeyInventory.State.Missing) continue;
+                if (e.State == KeyInventory.State.Missing || e.State == KeyInventory.State.InVault) continue;   // after the migration the plain key is gone
                 Assert.AreEqual(KeyInventory.State.Ok, e.State, k.File + ": " + e.StateText);
             }
         }

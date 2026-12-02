@@ -5,6 +5,8 @@ namespace LicenceIssuer
     /// Licence.PublicKeyXml (system_code\Licence.cs), DbPatches.PublicKeyXml (system_code\DbPatches.cs) and
     /// CustomReports.PublicKeyXml (DB\CustomReports.cs). The admin centre no longer links the desktop program (it made the tool
     /// 115 MB and slow); the test ProgramKeys_are_the_desktops_own reads the three source files and fails the day one changes.
+    /// Since the two keys (docs/TWO-KEYS.md, 2026-12-02) the centre signs only with Licence and Update; DbPatch and CustomReports
+    /// stay for the record (the program keeps them to accept what was signed before) and sign nothing new.
     /// </summary>
     public static class ProgramKeys
     {

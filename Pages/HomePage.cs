@@ -129,9 +129,9 @@ namespace LicenceIssuer
 
             // the keys
             var entries = KeyInventory.Catalog.Select(k => KeyInventory.Check(k, Keys.Folder)).ToList();
-            var bad = entries.Where(e => e.Known.Critical && !e.Good).ToList();
+            var bad = entries.Where(e => e.CriticalNow && !e.Good).ToList();
             keysLbl.Text = "مجلد المفاتيح: " + Keys.Folder + "\n"
-                + "المفاتيح الأساسية السليمة: " + entries.Count(e => e.Known.Critical && e.Good) + " من " + entries.Count(e => e.Known.Critical)
+                + "المفاتيح الأساسية السليمة: " + entries.Count(e => e.CriticalNow && e.Good) + " من " + entries.Count(e => e.CriticalNow)
                 + "\nآخر نسخة احتياطية: " + (Settings.LastKeysBackup.HasValue ? Settings.LastKeysBackup.Value.ToString("yyyy-MM-dd HH:mm") : "لم تُؤخذ من هذا البرنامج");
             keysBanner.Message.Text = bad.Count == 0 ? "" : "مفاتيح أساسية فيها مشكلة: " + string.Join("، ", bad.Select(e => e.Known.Title + " (" + e.StateText.TrimStart('✗', ' ') + ")")) + ".";
             keysBanner.Visible = bad.Count > 0;

@@ -13,9 +13,11 @@ namespace LicenceIssuer
 
         public static string LicencePrivate { get { return Path.Combine(Folder, "licence-private.xml"); } }
         public static string SupportSecret { get { return Path.Combine(Folder, "support-secret.txt"); } }
+        /// <summary>RETIRED 2026-12-02 (docs/TWO-KEYS.md): the release key signs database updates and custom reports; these two sign nothing.</summary>
         public static string DbPatchPrivate { get { return Path.Combine(Folder, "dbpatch-private.xml"); } }
         public static string CustomReportsPrivate { get { return Path.Combine(Folder, "custom-reports-private.xml"); } }
-        /// <summary>Signs every release of the program (ReleaseSigner, 2026-11-27): the SYSTEM updater and the update window install nothing else.</summary>
+        /// <summary>Signs every release of the program (ReleaseSigner, 2026-11-27), and since 2026-12-02 database updates and custom
+        /// reports too. Read only before the migration: afterwards the key is inside sonbola-keys.sonkeys (KeyVault, SigningKeys).</summary>
         public static string UpdateSigningPrivate { get { return Path.Combine(Folder, "update-signing-private.xml"); } }
 
         public static bool Present(string path)

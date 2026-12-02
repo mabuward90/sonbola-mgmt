@@ -10,7 +10,8 @@ namespace LicenceIssuer
     /// THE RELEASE SIGNATURE (2026-11-27, the 1.7.7 audit's first item). Until then the automatic update trusted sonbolasoft.com
     /// alone: version.php named a setup and its SHA-256, and the SYSTEM updater installed whatever matched. Whoever held the
     /// server, the hosting account or the shop's network could hand every customer a program of his own. Now every setup the
-    /// program installs carries a signature by update-signing-private.xml, a key that never leaves the owner's PC:
+    /// program installs carries a signature by the RELEASE key, a key that never leaves the owner's PC (since 2026-12-02 «مفتاح
+    /// التوقيع» inside the encrypted sonbola-keys.sonkeys, KeyVault; before that update-signing-private.xml):
     ///
     ///   canonical text   sonbola-release|&lt;version, four parts&gt;|&lt;sha256, 64 lower-case hex&gt;
     ///   signature        RSA-2048 / SHA-256 / PKCS#1 v1.5 over its UTF-8 bytes, base64 (the licence, database-update and
@@ -19,8 +20,8 @@ namespace LicenceIssuer
     /// The version is INSIDE the text so a genuine older setup cannot be served under a newer number. The program
     /// (Project 1\system_code\AutoUpdate\UpdateSignature.cs) checks it with ProgramKeys.Update before it downloads and again on the
     /// file's own hash right before it runs the setup - as SYSTEM or from the update window - and refuses, and records, anything
-    /// unsigned or wrongly signed. installer\build-installer.ps1 runs <c>--sign-release</c> after it compiles the two setups and
-    /// stops without the key; the signature goes beside the fingerprint on the admin site's release page, which checks it again
+    /// unsigned or wrongly signed. installer\build-installer.ps1 runs <c>--sign-release</c> after it compiles the two setups (both in
+    /// one call, so the keys file's password is asked once) and stops without the key; the signature goes beside the fingerprint on the admin site's release page, which checks it again
     /// before saving. The .sig file beside the setup is a small JSON: file, version, sha256, signature, signed_utc.
     /// </summary>
     public static class ReleaseSigner
@@ -134,16 +135,24 @@ namespace LicenceIssuer
             return args != null && args.Length > 0 && string.Equals(args[0], "--sign-release", StringComparison.OrdinalIgnoreCase);
         }
 
-        public const string Usage = "SonbolaAdminCenter.exe --sign-release <setup.exe> --version <1.7.8.0> [--out <file.sig>] [--key <update-signing-private.xml>]";
+        public const string Usage = "SonbolaAdminCenter.exe --sign-release <setup1.exe> [<setup2.exe> ...] --version <1.7.9.0> [--out <file.sig> (one setup only)] [--key <plain private.xml>] [--keys <sonbola-keys.sonkeys>]";
 
         /// <summary>
-        /// <c>--sign-release &lt;setup.exe&gt; --version &lt;v&gt; [--out &lt;path&gt;] [--key &lt;private.xml&gt;]</c>. Exit codes: 0 signed and
-        /// written; 2 bad arguments, a missing setup or a version that is none; 3 the private key is not on this PC; 4 the key is not
-        /// the program's (or the program's public half is not registered yet) or the signing failed. Nothing secret is printed.
+        /// <c>--sign-release &lt;setup.exe&gt; [&lt;setup2.exe&gt; …] --version &lt;v&gt; [--out &lt;path&gt;] [--key &lt;private.xml&gt;] [--keys &lt;file.sonkeys&gt;]</c>.
+        /// The key: <c>--key</c> (a plain private key - the tests' test key); else the keys file (<c>--keys</c>, or
+        /// sonbola-keys.sonkeys in the keys folder), opened through <paramref name="unlock"/> - the password asked ONCE for every
+        /// setup; else, before the migration, update-signing-private.xml in the keys folder. Every setup is signed and checked
+        /// before any .sig is written; each gets &lt;setup&gt;.sig (or --out, with one setup only).
+        /// Exit codes: 0 signed and written; 2 bad arguments, a missing setup or a version that is none; 3 no key on this PC;
+        /// 4 the key is not the program's (or the program's public half is not registered yet) or the signing failed;
+        /// 5 the keys file's password was cancelled or wrong. Nothing secret is printed.
         /// </summary>
-        public static int RunCommandLine(string[] args, TextWriter stdout, TextWriter stderr, string programPublicKeyXml)
+        /// <param name="unlock">Opens the keys file at the path given (the password dialog); null = cancelled. A wrong password
+        /// throws <see cref="KeyVaultException"/>.</param>
+        public static int RunCommandLine(string[] args, TextWriter stdout, TextWriter stderr, string programPublicKeyXml, Func<string, KeySession> unlock = null)
         {
-            string setup = null, version = null, outPath = null, keyPath = null;
+            var setups = new System.Collections.Generic.List<string>();
+            string version = null, outPath = null, keyPath = null, vaultPath = null;
             for (int i = 1; i < args.Length; i++)
             {
                 string a = args[i];
@@ -151,25 +160,64 @@ namespace LicenceIssuer
                 if (string.Equals(a, "--version", StringComparison.OrdinalIgnoreCase) && next != null) { version = next; i++; }
                 else if (string.Equals(a, "--out", StringComparison.OrdinalIgnoreCase) && next != null) { outPath = next; i++; }
                 else if (string.Equals(a, "--key", StringComparison.OrdinalIgnoreCase) && next != null) { keyPath = next; i++; }
-                else if (setup == null && !a.StartsWith("--", StringComparison.Ordinal)) setup = a;
+                else if (string.Equals(a, "--keys", StringComparison.OrdinalIgnoreCase) && next != null) { vaultPath = next; i++; }
+                else if (!a.StartsWith("--", StringComparison.Ordinal)) setups.Add(a);
                 else { stderr.WriteLine("unexpected argument: " + a); stderr.WriteLine(Usage); return 2; }
             }
-            if (setup == null || version == null) { stderr.WriteLine(Usage); return 2; }
-            if (!File.Exists(setup)) { stderr.WriteLine("setup not found: " + setup); return 2; }
+            if (setups.Count == 0 || version == null) { stderr.WriteLine(Usage); return 2; }
+            if (outPath != null && setups.Count > 1) { stderr.WriteLine("--out is only valid with one setup"); stderr.WriteLine(Usage); return 2; }
+            if (keyPath != null && vaultPath != null) { stderr.WriteLine("--key and --keys together: give one"); return 2; }
+            foreach (var setup in setups)
+            {
+                if (!File.Exists(setup)) { stderr.WriteLine("setup not found: " + setup); return 2; }
+                if (setups.FindAll(x => string.Equals(Path.GetFullPath(x), Path.GetFullPath(setup), StringComparison.OrdinalIgnoreCase)).Count > 1) { stderr.WriteLine("setup given twice: " + setup); return 2; }
+            }
             if (NormalizeVersion(version) == null) { stderr.WriteLine("not a version: " + version); return 2; }
-            if (keyPath == null) keyPath = Keys.UpdateSigningPrivate;
-            if (!File.Exists(keyPath)) { stderr.WriteLine("release signing key not found: " + keyPath + " (make it in the centre's «المفاتيح»)"); return 3; }
+
+            KeySession session = null;
+            string privateKey;
             try
             {
-                Result r = Sign(setup, version, LicenceCore.ReadKey(keyPath), programPublicKeyXml);
-                string written = Write(r, outPath ?? DefaultOut(setup));
-                stdout.WriteLine("signed " + r.File + " " + r.Version + " sha256 " + r.Sha256);
-                stdout.WriteLine("signature " + r.Signature);
-                stdout.WriteLine("-> " + written);
+                if (keyPath != null)
+                {
+                    if (!File.Exists(keyPath)) { stderr.WriteLine("release signing key not found: " + keyPath); return 3; }
+                    privateKey = LicenceCore.ReadKey(keyPath);
+                }
+                else
+                {
+                    string vault = vaultPath ?? KeyVault.DefaultPath;
+                    if (File.Exists(vault))
+                    {
+                        if (unlock == null) { stderr.WriteLine("the keys file needs its password and no window can ask it here"); return 5; }
+                        try { session = unlock(vault); }
+                        catch (KeyVaultException ex) { stderr.WriteLine("keys file not opened: " + ex.Message); return 5; }
+                        if (session == null) { stderr.WriteLine("keys file password cancelled"); return 5; }
+                        privateKey = session.ReleaseXml;
+                    }
+                    else if (vaultPath != null) { stderr.WriteLine("keys file not found: " + vaultPath); return 3; }
+                    else
+                    {
+                        // before the migration: the plain file, as before the two keys
+                        if (!File.Exists(Keys.UpdateSigningPrivate)) { stderr.WriteLine("no release key: neither " + vault + " nor " + Keys.UpdateSigningPrivate + " (the centre's «المفاتيح»)"); return 3; }
+                        privateKey = LicenceCore.ReadKey(Keys.UpdateSigningPrivate);
+                    }
+                }
+
+                var results = new System.Collections.Generic.List<Result>();
+                foreach (var setup in setups) results.Add(Sign(setup, version, privateKey, programPublicKeyXml));
+                for (int i = 0; i < setups.Count; i++)
+                {
+                    Result r = results[i];
+                    string written = Write(r, outPath ?? DefaultOut(setups[i]));
+                    stdout.WriteLine("signed " + r.File + " " + r.Version + " sha256 " + r.Sha256);
+                    stdout.WriteLine("signature " + r.Signature);
+                    stdout.WriteLine("-> " + written);
+                }
                 return 0;
             }
             catch (InvalidOperationException ex) { stderr.WriteLine("refused: " + ex.Message); return 4; }
             catch (Exception ex) { stderr.WriteLine("signing failed: " + ex.Message); return 4; }
+            finally { privateKey = null; if (session != null) session.Dispose(); }
         }
     }
 }
