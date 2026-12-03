@@ -138,6 +138,39 @@ namespace LicenceIssuer
         public const string Usage = "SonbolaAdminCenter.exe --sign-release <setup1.exe> [<setup2.exe> ...] --version <1.7.9.0> [--out <file.sig> (one setup only)] [--key <plain private.xml>] [--keys <sonbola-keys.sonkeys>]";
 
         /// <summary>
+        /// The release key for a signing run from the command line (the setups here, the hotfix in <see cref="HotfixSigner"/>): <c>--key</c>
+        /// (a plain private key - the tests'), else the keys file (<c>--keys</c> or the default) through <paramref name="unlock"/>, else
+        /// before the migration update-signing-private.xml. 0 = <paramref name="privateKey"/> is set; else the exit code (3 no key,
+        /// 5 the password cancelled or wrong), said on <paramref name="stderr"/>. The caller disposes <paramref name="session"/>.
+        /// </summary>
+        internal static int OpenKey(string keyPath, string vaultPath, Func<string, KeySession> unlock, TextWriter stderr, out KeySession session, out string privateKey)
+        {
+            session = null;
+            privateKey = null;
+            if (keyPath != null)
+            {
+                if (!File.Exists(keyPath)) { stderr.WriteLine("release signing key not found: " + keyPath); return 3; }
+                privateKey = LicenceCore.ReadKey(keyPath);
+                return 0;
+            }
+            string vault = vaultPath ?? KeyVault.DefaultPath;
+            if (File.Exists(vault))
+            {
+                if (unlock == null) { stderr.WriteLine("the keys file needs its password and no window can ask it here"); return 5; }
+                try { session = unlock(vault); }
+                catch (KeyVaultException ex) { stderr.WriteLine("keys file not opened: " + ex.Message); return 5; }
+                if (session == null) { stderr.WriteLine("keys file password cancelled"); return 5; }
+                privateKey = session.ReleaseXml;
+                return 0;
+            }
+            if (vaultPath != null) { stderr.WriteLine("keys file not found: " + vaultPath); return 3; }
+            // before the migration: the plain file, as before the two keys
+            if (!File.Exists(Keys.UpdateSigningPrivate)) { stderr.WriteLine("no release key: neither " + vault + " nor " + Keys.UpdateSigningPrivate + " (the centre's «المفاتيح»)"); return 3; }
+            privateKey = LicenceCore.ReadKey(Keys.UpdateSigningPrivate);
+            return 0;
+        }
+
+        /// <summary>
         /// <c>--sign-release &lt;setup.exe&gt; [&lt;setup2.exe&gt; …] --version &lt;v&gt; [--out &lt;path&gt;] [--key &lt;private.xml&gt;] [--keys &lt;file.sonkeys&gt;]</c>.
         /// The key: <c>--key</c> (a plain private key - the tests' test key); else the keys file (<c>--keys</c>, or
         /// sonbola-keys.sonkeys in the keys folder), opened through <paramref name="unlock"/> - the password asked ONCE for every
@@ -175,33 +208,11 @@ namespace LicenceIssuer
             if (NormalizeVersion(version) == null) { stderr.WriteLine("not a version: " + version); return 2; }
 
             KeySession session = null;
-            string privateKey;
+            string privateKey = null;
             try
             {
-                if (keyPath != null)
-                {
-                    if (!File.Exists(keyPath)) { stderr.WriteLine("release signing key not found: " + keyPath); return 3; }
-                    privateKey = LicenceCore.ReadKey(keyPath);
-                }
-                else
-                {
-                    string vault = vaultPath ?? KeyVault.DefaultPath;
-                    if (File.Exists(vault))
-                    {
-                        if (unlock == null) { stderr.WriteLine("the keys file needs its password and no window can ask it here"); return 5; }
-                        try { session = unlock(vault); }
-                        catch (KeyVaultException ex) { stderr.WriteLine("keys file not opened: " + ex.Message); return 5; }
-                        if (session == null) { stderr.WriteLine("keys file password cancelled"); return 5; }
-                        privateKey = session.ReleaseXml;
-                    }
-                    else if (vaultPath != null) { stderr.WriteLine("keys file not found: " + vaultPath); return 3; }
-                    else
-                    {
-                        // before the migration: the plain file, as before the two keys
-                        if (!File.Exists(Keys.UpdateSigningPrivate)) { stderr.WriteLine("no release key: neither " + vault + " nor " + Keys.UpdateSigningPrivate + " (the centre's «المفاتيح»)"); return 3; }
-                        privateKey = LicenceCore.ReadKey(Keys.UpdateSigningPrivate);
-                    }
-                }
+                int code = OpenKey(keyPath, vaultPath, unlock, stderr, out session, out privateKey);
+                if (code != 0) return code;
 
                 var results = new System.Collections.Generic.List<Result>();
                 foreach (var setup in setups) results.Add(Sign(setup, version, privateKey, programPublicKeyXml));

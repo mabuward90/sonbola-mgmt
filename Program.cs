@@ -29,6 +29,19 @@ namespace LicenceIssuer
                         return KeyPrompt.Unlock(null, path, "توقيع إصدار البرنامج من سطر الأوامر: أدخل كلمة مرور ملف المفاتيح مرة واحدة لكل المثبّتات.");
                     });
             }
+            // «الإصلاح السريع» (2026-12-03): the build script's hotfix step (build-installer.ps1 -Hotfix), the same way
+            if (HotfixSigner.IsCommandLine(args))
+            {
+                AttachConsole(AttachParentProcess);
+                using (var stdout = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true })
+                using (var stderr = new StreamWriter(Console.OpenStandardError()) { AutoFlush = true })
+                    return HotfixSigner.RunCommandLine(args, stdout, stderr, ProgramKeys.Update, path =>
+                    {
+                        Application.EnableVisualStyles();
+                        Application.SetCompatibleTextRenderingDefault(false);
+                        return KeyPrompt.Unlock(null, path, "توقيع إصلاح سريع من سطر الأوامر: أدخل كلمة مرور ملف المفاتيح.");
+                    });
+            }
             // the decrypted keys live only in this run: dropped when the centre closes
             AppDomain.CurrentDomain.ProcessExit += (s, e) => SigningKeys.Close();
             Application.EnableVisualStyles();
