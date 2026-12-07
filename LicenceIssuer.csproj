@@ -6,8 +6,8 @@
        reader. Independent of Sonbola Desktop's code: its own repository (github.com/mabuward90/sonbola-mgmt, moved out of
        digital_gate's tools\LicenceIssuer + tools\price-quote on 2026-11-22), with its own copy of the Cairo faces (Fonts\).
        NOT part of the installer. .NET Framework
-       4.8, x86 like the desktop. The output folder runs on any PC as it is: the exe, its .config, Newtonsoft.Json.dll and
-       price-quote\ (the quote generator and its template; quotes also need Python). -->
+       4.8, x86 like the desktop. The output folder runs on any PC as it is: the exe, its .config, Newtonsoft.Json.dll (also embedded in
+       the exe, EmbeddedLibraries.cs) and price-quote\ (the quote generator and its template; quotes also need Python). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
@@ -34,6 +34,15 @@
     <!-- the tests lower KeyVault's PBKDF2 rounds (internal knobs) so they run in seconds; the program never does -->
     <InternalsVisibleTo Include="LicenceIssuer.Tests" />
   </ItemGroup>
+
+  <!-- Newtonsoft.Json inside the exe too (2026-12-07, EmbeddedLibraries.cs): the exe opened alone, e.g. from obj\, still
+       issues licences. Taken from the resolved package reference, so a version bump needs no edit here. -->
+  <Target Name="EmbedNewtonsoft" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'Newtonsoft.Json.dll'" LogicalName="LicenceIssuer.Newtonsoft.Json.dll" />
+    </ItemGroup>
+    <Error Condition="'@(EmbeddedResource->WithMetadataValue('LogicalName','LicenceIssuer.Newtonsoft.Json.dll'))' == ''" Text="EmbedNewtonsoft: Newtonsoft.Json.dll not found among the resolved references" />
+  </Target>
 
   <ItemGroup>
     <!-- The Cairo faces (a copy of Sonbola Desktop's Project 1\fonts, SIL Open Font License, Fonts\Cairo-OFL.txt), under

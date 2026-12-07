@@ -14,6 +14,8 @@ namespace LicenceIssuer
         [STAThread]
         static int Main(string[] args)
         {
+            // first: Newtonsoft.Json from inside the exe when no copy sits beside it (EmbeddedLibraries.cs)
+            EmbeddedLibraries.Register();
             Settings.Load();
             // the build script's signing step (installer\build-installer.ps1, 2026-11-27): no window, the parent's console, an exit code
             if (ReleaseSigner.IsCommandLine(args))
