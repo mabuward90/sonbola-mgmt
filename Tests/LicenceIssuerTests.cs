@@ -70,6 +70,30 @@ namespace LicenceIssuer.Tests
             Assert.IsTrue(LicenceCore.MatchesPublic(key, pub));
         }
 
+        /// <summary>The .lic file tells a person nothing, and gives back the signed text byte for byte (owner, 2026-12-22).</summary>
+        [TestMethod]
+        public void The_file_is_not_readable_and_gives_back_the_signed_text()
+        {
+            string pub; string key = TempKey(out pub); string payload;
+            string file = LicenceCore.Build(Machine(), key, out payload);
+
+            string old = LicenceSeal.ForProgram(file, LicenceSeal.VersionIn("بصمة الجهاز: a. الإصدار: 1.7.8.0"));
+            var env = Newtonsoft.Json.Linq.JObject.Parse(old);
+            Assert.AreEqual(payload, (string)env["payload"], "an older program reads the very same payload");
+            Assert.AreEqual(old, LicenceSeal.ForProgram(file, null), "no version named: the form every program reads");
+
+            string sealedText = LicenceSeal.ForProgram(file, LicenceSeal.VersionIn("Version: 1.7.9.0"));
+            StringAssert.StartsWith(sealedText, LicenceSeal.Mark);
+            Assert.AreEqual(file, LicenceSeal.Unseal(sealedText));
+            Assert.AreEqual(file, LicenceSeal.Unseal(file), "a file issued before stays readable to the program");
+            foreach (string shown in new[] { old, sealedText })
+                foreach (string word in new[] { "licence_id", "customer", "expires", Machine().Customer })
+                    Assert.IsFalse(shown.Contains(word), "«" + word + "» can be read in the file");
+
+            char[] changed = sealedText.ToCharArray(); int at = sealedText.Length / 2; changed[at] = changed[at] == 'A' ? 'B' : 'A';
+            Assert.AreEqual("", LicenceSeal.Unseal(new string(changed)), "a changed sealed file opens to nothing");
+        }
+
         [TestMethod]
         public void With_the_real_key_every_kind_passes_the_apps_own_check()
         {
