@@ -33,6 +33,8 @@ namespace LicenceIssuer
         Button createBtn;
         ScrollPage issueView;
         string lastFile; LicenceRequest lastRequest;
+        /// <summary>The program's version in the message last pasted (null = none): how the file is written, LicenceSeal.</summary>
+        Version customerVersion;
 
         // the register
         VStack registerView;
@@ -149,11 +151,11 @@ namespace LicenceIssuer
             scopeMachine.Checked = true;
             foreach (var rb in new[] { scopeMachine, scopeDatabase }) rb.CheckedChanged += (s, e) => { if (((RadioButton)s).Checked) UpdateVisibility(); };
             fingerprintTxt = Theme.Input("3f9c1a2b4c.7e2d1f0a9b.1c2d3e4f5a", true);
-            fingerprintTxt.TextChanged += (s, e) => ShowFingerprintState();
+            fingerprintTxt.TextChanged += (s, e) => { customerVersion = null; ShowFingerprintState(); };   // another customer's version is never kept
             fingerprintChip = Theme.Chip();
             var fr = new HRow { Gap = Theme.Px(8) };
             fr.Add(fingerprintTxt, 1);
-            fr.Add(Theme.Secondary("لصق", (s, e) => { try { if (Clipboard.ContainsText()) fingerprintTxt.Text = ExtractFingerprint(Clipboard.GetText()); } catch { } }));
+            fr.Add(Theme.Secondary("لصق", (s, e) => { try { if (Clipboard.ContainsText()) { string pasted = Clipboard.GetText(); fingerprintTxt.Text = ExtractFingerprint(pasted); customerVersion = LicenceSeal.VersionIn(pasted); } } catch { } }));
             fr.Add(fingerprintChip);
             fingerprintBlock = machine.Add(new Field("بصمة الجهاز (من رسالة الزبون)", fr, "الصق رسالة الزبون كاملة: تُلتقط البصمة منها تلقائياً."));
             installationTxt = Theme.Input("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", true);
@@ -257,8 +259,8 @@ namespace LicenceIssuer
                 if (check != null) { Shell.Warn("لم يُحفظ الملف.\n" + check); return; }
                 Directory.CreateDirectory(folder);
                 string path = LicenceCore.FileName(folder, r);
-                LicenceCore.Write(path, file);
-                string again = AppVerify.Check(File.ReadAllText(path), r);
+                LicenceCore.Write(path, LicenceSeal.ForProgram(file, customerVersion));   // not readable (owner, 2026-12-22)
+                string again = AppVerify.Check(LicenceSeal.Unseal(File.ReadAllText(path)), r);
                 if (again != null) { try { File.Delete(path); } catch { } Shell.Warn("لم يُحفظ الملف (فشل التحقق بعد الكتابة).\n" + again); return; }
                 try { LicenceCore.AppendRegister(Settings.RegisterPath, LicenceCore.RowFor(r, path, DateTime.Now)); }
                 catch (Exception ex) { Shell.Warn("حُفظ الملف، لكن تعذّرت الكتابة في السجل (هل الملف Licences.csv مفتوح في Excel؟)\n" + ex.Message); }
@@ -283,7 +285,7 @@ namespace LicenceIssuer
 
         void ClearForm()
         {
-            customerTxt.Text = phoneTxt.Text = fingerprintTxt.Text = installationTxt.Text = "";
+            customerTxt.Text = phoneTxt.Text = fingerprintTxt.Text = installationTxt.Text = ""; customerVersion = null;
             kindNormal.Checked = true; scopeMachine.Checked = true; tierCmb.SelectedIndex = 1;
             expiresPick.Value = DateTime.Today.AddYears(1);
             resultCard.Visible = false; customerTxt.Focus();
